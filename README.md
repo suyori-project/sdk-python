@@ -1,5 +1,7 @@
 # Suyori Python SDK
 
+> **Status:** Pre-alpha prototype (`0.x`, contracts unfrozen) — paused pending Milestone 1. Covers only a small subset of contract messages (JSON-only), drops chunked request bodies, and is **not yet wire-compatible** with `core`'s binary `application/proto` plugin calls (returns HTTP 415). See [issue #1](https://github.com/suyori-project/sdk-python/issues/1) and the [Suyori Roadmap](https://github.com/orgs/suyori-project/projects/1).
+
 Official Python 3.11+ SDK (`suyori-sdk` / `suyori_sdk`) for building [Suyori](https://github.com/suyori-project) plugins and ConnectRPC clients, dual-licensed under `MIT OR Apache-2.0`.
 
 - **Zero mandatory runtime dependencies** — built purely on the Python standard library (`urllib`, `http.server`, `hashlib`, `secrets`, `json`, `dataclasses`).
