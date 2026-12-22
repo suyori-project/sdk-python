@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .asgi import PluginASGIApp
 from .client import (
     CONNECT_ERROR_HTTP_STATUS,
     HTTP_STATUS_CONNECT_ERROR,
@@ -18,6 +19,7 @@ from .client import (
     ViewServiceClient,
     WatchTogetherServiceClient,
     connect_unary_json,
+    connect_unary_proto,
 )
 from .conformance import (
     ConformanceError,
@@ -26,6 +28,12 @@ from .conformance import (
 )
 from .contracts import (
     CONTRACT_VERSION,
+    ENUM_NAME_TO_NUMBER,
+    ENUM_NUMBER_TO_NAME,
+    GENERATED_CONTRACTS_COMMIT,
+    MESSAGE_DESCRIPTORS,
+    PROCEDURE_DESCRIPTORS,
+    SERVICE_DESCRIPTORS,
     AnimeFormat,
     CanonicalRef,
     CircuitBreakerState,
@@ -53,10 +61,14 @@ from .contracts import (
     ReleaseStatus,
     SyncRole,
     WatchStatus,
+    api_v1,
     camel_to_snake,
+    common_v1,
     format_rfc3339,
     from_proto_json,
+    ops_v1,
     parse_rfc3339,
+    plugin_v1,
     snake_to_camel,
     to_proto_json,
     utc_now_rfc3339,
@@ -74,6 +86,7 @@ from .plugin import (
     validate_manifest,
     validate_semver,
 )
+from .proto_wire import ProtoDecodeError, decode_proto_message, encode_proto_message
 from .secrets import SecretStr, read_secret_file
 
 __version__ = "0.1.0"
@@ -81,13 +94,23 @@ __version__ = "0.1.0"
 __all__ = [
     "__version__",
     "CONTRACT_VERSION",
+    "ENUM_NAME_TO_NUMBER",
+    "ENUM_NUMBER_TO_NAME",
+    "GENERATED_CONTRACTS_COMMIT",
     "IDENTIFIER_RE",
+    "MESSAGE_DESCRIPTORS",
     "PLUGIN_SERVICE_FQN",
+    "PROCEDURE_DESCRIPTORS",
     "PUBLIC_API_SERVICES",
     "READ_ONLY_OPS_METHODS",
     "SEMVER_RE",
+    "SERVICE_DESCRIPTORS",
     "CONNECT_ERROR_HTTP_STATUS",
     "HTTP_STATUS_CONNECT_ERROR",
+    "api_v1",
+    "common_v1",
+    "ops_v1",
+    "plugin_v1",
     "AnimeFormat",
     "AuthServiceClient",
     "CanonicalRef",
@@ -119,11 +142,13 @@ __all__ = [
     "PageResponse",
     "PkcePair",
     "PlaybackServiceClient",
+    "PluginASGIApp",
     "PluginCategory",
     "PluginLifecycle",
     "PluginManifest",
     "PluginServer",
     "ProfileServiceClient",
+    "ProtoDecodeError",
     "RateLimitBucket",
     "RelationType",
     "ReleaseStatus",
@@ -137,6 +162,9 @@ __all__ = [
     "camel_to_snake",
     "compute_s256_challenge",
     "connect_unary_json",
+    "connect_unary_proto",
+    "decode_proto_message",
+    "encode_proto_message",
     "format_rfc3339",
     "from_proto_json",
     "generate_pkce_pair",
