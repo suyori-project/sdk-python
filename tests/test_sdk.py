@@ -10,7 +10,7 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -328,7 +328,7 @@ class TestContracts(unittest.TestCase):
         self.assertEqual(bucket.remaining, 95)
 
         dt_encoded = to_proto_json(
-            {"at": datetime(2026, 12, 17, 23, 0, 0, tzinfo=timezone.utc)}
+            {"at": datetime(2026, 12, 17, 23, 0, 0, tzinfo=UTC)}
         )
         self.assertEqual(dt_encoded["at"], "2026-12-17T23:00:00Z")
 

@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from .client import ConnectError, connect_unary_json
+from ._transport import ConnectError, connect_unary_json, connect_unary_proto
 from .contracts import (
     CONTRACT_VERSION,
     ConfigValidation,
@@ -18,7 +18,7 @@ from .contracts import (
     from_proto_json,
     parse_rfc3339,
 )
-from .plugin import ManifestValidationError, PLUGIN_SERVICE_FQN, validate_manifest
+from .plugin import PLUGIN_SERVICE_FQN, ManifestValidationError, validate_manifest
 
 
 class ConformanceError(AssertionError):
@@ -42,9 +42,11 @@ def _invoke_plugin_rpc(
     *,
     timeout: float,
     ssl_context: ssl.SSLContext | None,
+    use_proto: bool = False,
 ) -> dict[str, Any]:
+    invoker = connect_unary_proto if use_proto else connect_unary_json
     try:
-        return connect_unary_json(
+        return invoker(
             base_url,
             PLUGIN_SERVICE_FQN,
             method,
@@ -52,8 +54,9 @@ def _invoke_plugin_rpc(
             timeout=timeout,
             ssl_context=ssl_context,
         )
-    except ConnectError as err:
-        raise ConformanceError(f"{method} failed: {err}") from err
+    except (ConnectError, ValueError) as err:
+        mode = "proto" if use_proto else "json"
+        raise ConformanceError(f"{method} ({mode}) failed: {err}") from err
 
 
 def assert_plugin_conformance(
@@ -62,20 +65,16 @@ def assert_plugin_conformance(
     timeout: float = 10.0,
     config: Mapping[str, Any] | None = None,
     ssl_context: ssl.SSLContext | None = None,
+    use_proto: bool = False,
 ) -> ConformanceReport:
     """Run live ConnectRPC conformance checks against a plugin's ``PluginService`` endpoint.
 
     Executes ``GetManifest``, ``HealthCheck``, ``ValidateConfig``, and
-    ``GetRateLimitStatus`` over ConnectRPC JSON and validates every Suyori v1
-    contract invariant.
+    ``GetRateLimitStatus`` over ConnectRPC JSON (or binary ``application/proto``
+    when ``use_proto=True``) and validates every Suyori v1 contract invariant.
     """
-    # 1. GetManifest
     manifest_resp = _invoke_plugin_rpc(
-        base_url,
-        "GetManifest",
-        {},
-        timeout=timeout,
-        ssl_context=ssl_context,
+        base_url, "GetManifest", {}, timeout=timeout, ssl_context=ssl_context, use_proto=use_proto
     )
     raw_manifest = manifest_resp.get("manifest")
     if not isinstance(raw_manifest, Mapping) or not raw_manifest:
@@ -90,13 +89,8 @@ def assert_plugin_conformance(
             f"manifest contractVersion {manifest.contract_version!r} != expected {CONTRACT_VERSION!r}"
         )
 
-    # 2. HealthCheck
     health_resp = _invoke_plugin_rpc(
-        base_url,
-        "HealthCheck",
-        {},
-        timeout=timeout,
-        ssl_context=ssl_context,
+        base_url, "HealthCheck", {}, timeout=timeout, ssl_context=ssl_context, use_proto=use_proto
     )
     try:
         health = from_proto_json(HealthReport, health_resp)
@@ -112,7 +106,6 @@ def assert_plugin_conformance(
     except ValueError as err:
         raise ConformanceError(f"HealthCheck returned invalid checkedAt timestamp: {err}") from err
 
-    # 3. ValidateConfig
     validate_payload: dict[str, Any] = {}
     if config is not None:
         validate_payload["config"] = dict(config)
@@ -122,6 +115,7 @@ def assert_plugin_conformance(
         validate_payload,
         timeout=timeout,
         ssl_context=ssl_context,
+        use_proto=use_proto,
     )
     raw_valid = validate_resp.get("valid", False)
     if not isinstance(raw_valid, bool):
@@ -144,13 +138,13 @@ def assert_plugin_conformance(
         warnings=list(raw_warnings),
     )
 
-    # 4. GetRateLimitStatus
     limits_resp = _invoke_plugin_rpc(
         base_url,
         "GetRateLimitStatus",
         {},
         timeout=timeout,
         ssl_context=ssl_context,
+        use_proto=use_proto,
     )
     raw_buckets = limits_resp.get("buckets", [])
     if not isinstance(raw_buckets, list):
