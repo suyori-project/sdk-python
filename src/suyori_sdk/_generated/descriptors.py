@@ -1,6 +1,6 @@
 """Generated Proto3 wire descriptors for suyori-project/contracts.
 
-Source commit: a461333dfb12b923119cf985357db893158fee13
+Source commit: fd0e4a07cb4e943094840082f6550bc8bb3d1f28
 Do not edit by hand; regenerate via ``python3 scripts/generate.py``.
 """
 
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Final, NamedTuple
 
-GENERATED_CONTRACTS_COMMIT: Final[str] = "a461333dfb12b923119cf985357db893158fee13"
+GENERATED_CONTRACTS_COMMIT: Final[str] = "fd0e4a07cb4e943094840082f6550bc8bb3d1f28"
 
 
 class FieldDescriptor(NamedTuple):
@@ -216,6 +216,23 @@ ENUM_NAME_TO_NUMBER: Final[dict[str, dict[str, int]]] = {
         "RELEASE_PROTOCOL_USENET_NZB": 2,
         "RELEASE_PROTOCOL_HTTP_DIRECT": 3,
         "RELEASE_PROTOCOL_STORAGE_PATH": 4,
+    },
+    "suyori.relay.v1.RelayGrantKind": {
+        "RELAY_GRANT_KIND_UNSPECIFIED": 0,
+        "RELAY_GRANT_KIND_STREAM": 1,
+        "RELAY_GRANT_KIND_ASSET": 2,
+    },
+    "suyori.relay.v1.RelayRenewalReason": {
+        "RELAY_RENEWAL_REASON_UNSPECIFIED": 0,
+        "RELAY_RENEWAL_REASON_GRANT_EXPIRED": 1,
+        "RELAY_RENEWAL_REASON_UPSTREAM_REJECTED": 2,
+    },
+    "suyori.relay.v1.RevocationEventKind": {
+        "REVOCATION_EVENT_KIND_UNSPECIFIED": 0,
+        "REVOCATION_EVENT_KIND_SESSION_REVOKED": 1,
+        "REVOCATION_EVENT_KIND_GRANT_REVOKED": 2,
+        "REVOCATION_EVENT_KIND_FULL_CLEAR": 3,
+        "REVOCATION_EVENT_KIND_HEARTBEAT": 4,
     },
 }
 
@@ -680,6 +697,7 @@ MESSAGE_DESCRIPTORS: Final[dict[str, tuple[FieldDescriptor, ...]]] = {
         FieldDescriptor(6, 'local_value', 'localValue', 'scalar', 'string'),
         FieldDescriptor(7, 'remote_value', 'remoteValue', 'scalar', 'string'),
         FieldDescriptor(8, 'detected_at', 'detectedAt', 'message', 'google.protobuf.Timestamp'),
+        FieldDescriptor(9, 'plugin_display_name', 'pluginDisplayName', 'scalar', 'string'),
     ),
     "suyori.api.v1.SyncWatchTogetherStateRequest": (
         FieldDescriptor(1, 'profile_id', 'profileId', 'scalar', 'string'),
@@ -699,6 +717,7 @@ MESSAGE_DESCRIPTORS: Final[dict[str, tuple[FieldDescriptor, ...]]] = {
         FieldDescriptor(4, 'domains', 'domains', 'enum', 'suyori.common.v1.MediaDomain', repeated=True),
         FieldDescriptor(5, 'declaratively_managed', 'declarativelyManaged', 'scalar', 'bool'),
         FieldDescriptor(6, 'last_synced_at', 'lastSyncedAt', 'message', 'google.protobuf.Timestamp', optional=True),
+        FieldDescriptor(7, 'plugin_display_name', 'pluginDisplayName', 'scalar', 'string'),
     ),
     "suyori.api.v1.TrackerProvider": (
         FieldDescriptor(1, 'plugin_id', 'pluginId', 'scalar', 'string'),
@@ -821,6 +840,11 @@ MESSAGE_DESCRIPTORS: Final[dict[str, tuple[FieldDescriptor, ...]]] = {
         FieldDescriptor(13, 'supports_direct_redirect', 'supportsDirectRedirect', 'scalar', 'bool'),
         FieldDescriptor(14, 'supports_custom_headers', 'supportsCustomHeaders', 'scalar', 'bool'),
         FieldDescriptor(15, 'max_bit_depth', 'maxBitDepth', 'scalar', 'uint32'),
+        FieldDescriptor(16, 'supports_webgpu', 'supportsWebgpu', 'scalar', 'bool'),
+        FieldDescriptor(17, 'supplemental_video_codecs', 'supplementalVideoCodecs', 'scalar', 'string', repeated=True),
+        FieldDescriptor(18, 'supplemental_audio_codecs', 'supplementalAudioCodecs', 'scalar', 'string', repeated=True),
+        FieldDescriptor(19, 'supported_subtitle_renderers', 'supportedSubtitleRenderers', 'scalar', 'string', repeated=True),
+        FieldDescriptor(20, 'supports_tone_mapping', 'supportsToneMapping', 'scalar', 'bool'),
     ),
     "suyori.common.v1.EpisodeRef": (
         FieldDescriptor(1, 'canonical_episode_id', 'canonicalEpisodeId', 'scalar', 'string'),
@@ -837,6 +861,7 @@ MESSAGE_DESCRIPTORS: Final[dict[str, tuple[FieldDescriptor, ...]]] = {
         FieldDescriptor(3, 'value', 'value', 'scalar', 'string'),
         FieldDescriptor(4, 'confidence', 'confidence', 'scalar', 'float'),
         FieldDescriptor(5, 'source_plugin_id', 'sourcePluginId', 'scalar', 'string'),
+        FieldDescriptor(6, 'globally_unique_episode_id', 'globallyUniqueEpisodeId', 'scalar', 'bool'),
     ),
     "suyori.common.v1.FallbackDecision": (
         FieldDescriptor(1, 'step', 'step', 'scalar', 'string'),
@@ -1333,6 +1358,8 @@ MESSAGE_DESCRIPTORS: Final[dict[str, tuple[FieldDescriptor, ...]]] = {
         FieldDescriptor(13, 'supports_oauth_linking', 'supportsOauthLinking', 'scalar', 'bool'),
         FieldDescriptor(14, 'score_max', 'scoreMax', 'scalar', 'uint32'),
         FieldDescriptor(15, 'score_step', 'scoreStep', 'scalar', 'float'),
+        FieldDescriptor(16, 'native_id_provider', 'nativeIdProvider', 'scalar', 'string'),
+        FieldDescriptor(17, 'supported_id_providers', 'supportedIdProviders', 'scalar', 'string', repeated=True),
     ),
     "suyori.plugin.v1.ListCatalogDefinitionsRequest": (
     ),
@@ -1437,6 +1464,7 @@ MESSAGE_DESCRIPTORS: Final[dict[str, tuple[FieldDescriptor, ...]]] = {
         FieldDescriptor(5, 'supports_artwork', 'supportsArtwork', 'scalar', 'bool'),
         FieldDescriptor(6, 'supports_search', 'supportsSearch', 'scalar', 'bool'),
         FieldDescriptor(7, 'max_batch_size', 'maxBatchSize', 'scalar', 'uint32'),
+        FieldDescriptor(8, 'native_id_provider', 'nativeIdProvider', 'scalar', 'string'),
     ),
     "suyori.plugin.v1.NotificationCapabilities": (
         FieldDescriptor(1, 'supported_event_types', 'supportedEventTypes', 'scalar', 'string', repeated=True),
@@ -1544,6 +1572,7 @@ MESSAGE_DESCRIPTORS: Final[dict[str, tuple[FieldDescriptor, ...]]] = {
         FieldDescriptor(1, 'supported_domains', 'supportedDomains', 'enum', 'suyori.common.v1.MediaDomain', repeated=True),
         FieldDescriptor(2, 'supports_seed_media', 'supportsSeedMedia', 'scalar', 'bool'),
         FieldDescriptor(3, 'supports_profile_history', 'supportsProfileHistory', 'scalar', 'bool'),
+        FieldDescriptor(4, 'supported_seed_id_providers', 'supportedSeedIdProviders', 'scalar', 'string', repeated=True),
     ),
     "suyori.plugin.v1.RecommendationSeed": (
         FieldDescriptor(1, 'external_id', 'externalId', 'message', 'suyori.common.v1.ExternalId'),
@@ -1690,6 +1719,7 @@ MESSAGE_DESCRIPTORS: Final[dict[str, tuple[FieldDescriptor, ...]]] = {
         FieldDescriptor(4, 'file_hash', 'fileHash', 'scalar', 'string'),
         FieldDescriptor(5, 'release_title', 'releaseTitle', 'scalar', 'string'),
         FieldDescriptor(6, 'file_name', 'fileName', 'scalar', 'string', optional=True),
+        FieldDescriptor(7, 'file_hashes', 'fileHashes', 'map', 'map', map_key_type='string', map_val_kind='scalar', map_val_type='string'),
     ),
     "suyori.plugin.v1.SearchSubtitlesResponse": (
         FieldDescriptor(1, 'tracks', 'tracks', 'message', 'suyori.plugin.v1.SubtitleTrack', repeated=True),
@@ -1794,6 +1824,7 @@ MESSAGE_DESCRIPTORS: Final[dict[str, tuple[FieldDescriptor, ...]]] = {
         FieldDescriptor(4, 'supports_release_title_search', 'supportsReleaseTitleSearch', 'scalar', 'bool'),
         FieldDescriptor(5, 'supports_hearing_impaired_filter', 'supportsHearingImpairedFilter', 'scalar', 'bool'),
         FieldDescriptor(6, 'supports_forced_filter', 'supportsForcedFilter', 'scalar', 'bool'),
+        FieldDescriptor(7, 'supported_hash_algorithms', 'supportedHashAlgorithms', 'scalar', 'string', repeated=True),
     ),
     "suyori.plugin.v1.SubtitleTrack": (
         FieldDescriptor(1, 'track_id', 'trackId', 'scalar', 'string'),
@@ -1880,6 +1911,67 @@ MESSAGE_DESCRIPTORS: Final[dict[str, tuple[FieldDescriptor, ...]]] = {
         FieldDescriptor(1, 'valid', 'valid', 'scalar', 'bool'),
         FieldDescriptor(2, 'principal', 'principal', 'message', 'suyori.plugin.v1.IdentityPrincipal'),
         FieldDescriptor(3, 'expires_at', 'expiresAt', 'message', 'google.protobuf.Timestamp'),
+    ),
+    "suyori.relay.v1.RelayDestinationPolicy": (
+        FieldDescriptor(1, 'allow_private_networks', 'allowPrivateNetworks', 'scalar', 'bool'),
+        FieldDescriptor(2, 'max_redirects', 'maxRedirects', 'scalar', 'uint32'),
+        FieldDescriptor(3, 'allow_cross_host_redirects', 'allowCrossHostRedirects', 'scalar', 'bool'),
+        FieldDescriptor(4, 'require_tls', 'requireTls', 'scalar', 'bool'),
+        FieldDescriptor(5, 'upstream_timeout_ms', 'upstreamTimeoutMs', 'scalar', 'uint32'),
+    ),
+    "suyori.relay.v1.RelayGrant": (
+        FieldDescriptor(1, 'grant_id', 'grantId', 'scalar', 'string'),
+        FieldDescriptor(2, 'session_id', 'sessionId', 'scalar', 'string'),
+        FieldDescriptor(3, 'kind', 'kind', 'enum', 'suyori.relay.v1.RelayGrantKind'),
+        FieldDescriptor(4, 'revision', 'revision', 'scalar', 'uint64'),
+        FieldDescriptor(5, 'upstream_url', 'upstreamUrl', 'scalar', 'string'),
+        FieldDescriptor(6, 'upstream_headers', 'upstreamHeaders', 'map', 'map', map_key_type='string', map_val_kind='scalar', map_val_type='string'),
+        FieldDescriptor(7, 'content_type', 'contentType', 'scalar', 'string', optional=True),
+        FieldDescriptor(8, 'content_length', 'contentLength', 'scalar', 'uint64', optional=True),
+        FieldDescriptor(9, 'supports_byte_range', 'supportsByteRange', 'scalar', 'bool'),
+        FieldDescriptor(10, 'expires_at', 'expiresAt', 'message', 'google.protobuf.Timestamp'),
+        FieldDescriptor(11, 'renewable', 'renewable', 'scalar', 'bool'),
+        FieldDescriptor(12, 'limits', 'limits', 'message', 'suyori.relay.v1.RelayGrantLimits'),
+        FieldDescriptor(13, 'destination_policy', 'destinationPolicy', 'message', 'suyori.relay.v1.RelayDestinationPolicy'),
+    ),
+    "suyori.relay.v1.RelayGrantLimits": (
+        FieldDescriptor(1, 'max_concurrent_streams', 'maxConcurrentStreams', 'scalar', 'uint32'),
+        FieldDescriptor(2, 'max_response_bytes', 'maxResponseBytes', 'scalar', 'uint64', optional=True),
+        FieldDescriptor(3, 'max_bytes_per_second', 'maxBytesPerSecond', 'scalar', 'uint64', optional=True),
+    ),
+    "suyori.relay.v1.RenewRelayGrantRequest": (
+        FieldDescriptor(1, 'ticket', 'ticket', 'scalar', 'string'),
+        FieldDescriptor(2, 'grant_id', 'grantId', 'scalar', 'string'),
+        FieldDescriptor(3, 'current_revision', 'currentRevision', 'scalar', 'uint64'),
+        FieldDescriptor(4, 'reason', 'reason', 'enum', 'suyori.relay.v1.RelayRenewalReason'),
+        FieldDescriptor(5, 'upstream_status_code', 'upstreamStatusCode', 'scalar', 'uint32', optional=True),
+        FieldDescriptor(6, 'relay_instance_id', 'relayInstanceId', 'scalar', 'string'),
+    ),
+    "suyori.relay.v1.RenewRelayGrantResponse": (
+        FieldDescriptor(1, 'grant', 'grant', 'message', 'suyori.relay.v1.RelayGrant'),
+    ),
+    "suyori.relay.v1.ResolveRelayGrantRequest": (
+        FieldDescriptor(1, 'ticket', 'ticket', 'scalar', 'string'),
+        FieldDescriptor(2, 'expected_kind', 'expectedKind', 'enum', 'suyori.relay.v1.RelayGrantKind'),
+        FieldDescriptor(3, 'relay_instance_id', 'relayInstanceId', 'scalar', 'string'),
+    ),
+    "suyori.relay.v1.ResolveRelayGrantResponse": (
+        FieldDescriptor(1, 'grant', 'grant', 'message', 'suyori.relay.v1.RelayGrant'),
+    ),
+    "suyori.relay.v1.RevocationEvent": (
+        FieldDescriptor(1, 'sequence', 'sequence', 'scalar', 'uint64'),
+        FieldDescriptor(2, 'kind', 'kind', 'enum', 'suyori.relay.v1.RevocationEventKind'),
+        FieldDescriptor(3, 'session_id', 'sessionId', 'scalar', 'string'),
+        FieldDescriptor(4, 'grant_id', 'grantId', 'scalar', 'string'),
+        FieldDescriptor(5, 'reason', 'reason', 'scalar', 'string'),
+        FieldDescriptor(6, 'emitted_at', 'emittedAt', 'message', 'google.protobuf.Timestamp'),
+    ),
+    "suyori.relay.v1.WatchRevocationsRequest": (
+        FieldDescriptor(1, 'relay_instance_id', 'relayInstanceId', 'scalar', 'string'),
+        FieldDescriptor(2, 'after_sequence', 'afterSequence', 'scalar', 'uint64'),
+    ),
+    "suyori.relay.v1.WatchRevocationsResponse": (
+        FieldDescriptor(1, 'event', 'event', 'message', 'suyori.relay.v1.RevocationEvent'),
     ),
 }
 
@@ -2055,6 +2147,11 @@ SERVICE_DESCRIPTORS: Final[dict[str, tuple[RpcDescriptor, ...]]] = {
         RpcDescriptor('suyori.plugin.v1.SubtitlesPluginService', 'GetSubtitleCapabilities', 'suyori.plugin.v1.GetSubtitleCapabilitiesRequest', 'suyori.plugin.v1.GetSubtitleCapabilitiesResponse'),
         RpcDescriptor('suyori.plugin.v1.SubtitlesPluginService', 'SearchSubtitles', 'suyori.plugin.v1.SearchSubtitlesRequest', 'suyori.plugin.v1.SearchSubtitlesResponse'),
         RpcDescriptor('suyori.plugin.v1.SubtitlesPluginService', 'FetchSubtitle', 'suyori.plugin.v1.FetchSubtitleRequest', 'suyori.plugin.v1.FetchSubtitleResponse'),
+    ),
+    "suyori.relay.v1.RelayControlService": (
+        RpcDescriptor('suyori.relay.v1.RelayControlService', 'ResolveRelayGrant', 'suyori.relay.v1.ResolveRelayGrantRequest', 'suyori.relay.v1.ResolveRelayGrantResponse'),
+        RpcDescriptor('suyori.relay.v1.RelayControlService', 'RenewRelayGrant', 'suyori.relay.v1.RenewRelayGrantRequest', 'suyori.relay.v1.RenewRelayGrantResponse'),
+        RpcDescriptor('suyori.relay.v1.RelayControlService', 'WatchRevocations', 'suyori.relay.v1.WatchRevocationsRequest', 'suyori.relay.v1.WatchRevocationsResponse', server_streaming=True),
     ),
 }
 

@@ -1,6 +1,6 @@
 """Generated Proto3 models for ``suyori.common.v1``.
 
-Source commit: a461333dfb12b923119cf985357db893158fee13
+Source commit: fd0e4a07cb4e943094840082f6550bc8bb3d1f28
 Do not edit by hand; regenerate via ``python3 scripts/generate.py``.
 """
 
@@ -180,6 +180,11 @@ class ClientCapabilities:
     supports_direct_redirect: bool = False
     supports_custom_headers: bool = False
     max_bit_depth: int = 0
+    supports_webgpu: bool = False
+    supplemental_video_codecs: list[str] = field(default_factory=list)
+    supplemental_audio_codecs: list[str] = field(default_factory=list)
+    supported_subtitle_renderers: list[str] = field(default_factory=list)
+    supports_tone_mapping: bool = False
 
 
 @dataclass(slots=True)
@@ -200,6 +205,7 @@ class ExternalId:
     value: str = ""
     confidence: float = 0.0
     source_plugin_id: str = ""
+    globally_unique_episode_id: bool = False
 
 
 @dataclass(slots=True)
