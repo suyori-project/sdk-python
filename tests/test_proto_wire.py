@@ -23,6 +23,8 @@ from suyori_sdk import (
     encode_proto_message,
     from_proto_json,
     plugin_v1,
+    relay_v1,
+    to_proto_json,
 )
 from suyori_sdk._generated.descriptors import FieldDescriptor
 from suyori_sdk._proto_well_known import (
@@ -374,6 +376,152 @@ class TestProtoWireCodec(unittest.TestCase):
         entry_dec = decode_proto_message("suyori.api.v1.LibraryEntry", entry_wire)
         self.assertEqual(entry_dec["resume"]["canonicalEpisodeId"], "ep-3")
         self.assertEqual(entry_dec["resume"]["positionSeconds"], 412.5)
+
+    def test_v1_1_0_contracts_wire_additions(self) -> None:
+        # suyori.relay.v1.RelayGrant binary wire + ProtoJSON round-trip
+        grant = relay_v1.RelayGrant(
+            grant_id="gr-1",
+            session_id="sess-1",
+            kind=relay_v1.RelayGrantKind.STREAM,
+            revision=2,
+            upstream_url="https://origin.example.invalid/stream.mkv",
+            upstream_headers={"X-Origin-Token": "opaque"},
+            content_type="video/x-matroska",
+            content_length=1048576,
+            supports_byte_range=True,
+            expires_at="2026-12-23T22:00:00Z",
+            renewable=True,
+            limits=relay_v1.RelayGrantLimits(
+                max_concurrent_streams=4,
+                max_response_bytes=2097152,
+                max_bytes_per_second=524288,
+            ),
+            destination_policy=relay_v1.RelayDestinationPolicy(
+                allow_private_networks=False,
+                max_redirects=3,
+                allow_cross_host_redirects=False,
+                require_tls=True,
+                upstream_timeout_ms=5000,
+            ),
+        )
+        grant_wire = encode_proto_message("suyori.relay.v1.RelayGrant", grant)
+        grant_dec = decode_proto_message("suyori.relay.v1.RelayGrant", grant_wire)
+        self.assertEqual(grant_dec["upstreamHeaders"], {"X-Origin-Token": "opaque"})
+        self.assertEqual(grant_dec["kind"], "RELAY_GRANT_KIND_STREAM")
+        self.assertEqual(grant_dec["revision"], "2")
+        self.assertEqual(grant_dec["contentLength"], "1048576")
+        self.assertEqual(from_proto_json(relay_v1.RelayGrant, grant_dec), grant)
+
+        # WatchRevocationsResponse wrapping RevocationEvent
+        watch_resp = relay_v1.WatchRevocationsResponse(
+            event=relay_v1.RevocationEvent(
+                sequence=42,
+                kind=relay_v1.RevocationEventKind.SESSION_REVOKED,
+                session_id="sess-1",
+                reason="session_stopped",
+                emitted_at="2026-12-23T21:00:00Z",
+            )
+        )
+        watch_wire = encode_proto_message("suyori.relay.v1.WatchRevocationsResponse", watch_resp)
+        watch_dec = decode_proto_message("suyori.relay.v1.WatchRevocationsResponse", watch_wire)
+        self.assertEqual(
+            from_proto_json(relay_v1.WatchRevocationsResponse, watch_dec),
+            watch_resp,
+        )
+
+        # WebGPU ClientCapabilities & ExternalId.globally_unique_episode_id
+        caps = common_v1.ClientCapabilities(
+            client_id="web-1",
+            platform="web",
+            supports_webgpu=True,
+            supplemental_video_codecs=["av1", "hevc"],
+            supplemental_audio_codecs=["eac3"],
+            supported_subtitle_renderers=["jassub", "webvtt"],
+            supports_tone_mapping=True,
+        )
+        caps_wire = encode_proto_message("suyori.common.v1.ClientCapabilities", caps)
+        caps_dec = decode_proto_message("suyori.common.v1.ClientCapabilities", caps_wire)
+        self.assertEqual(from_proto_json(common_v1.ClientCapabilities, caps_dec), caps)
+
+        ext = common_v1.ExternalId(
+            provider="example",
+            domain=MediaDomain.ANIME,
+            value="ep-9001",
+            globally_unique_episode_id=True,
+        )
+        ext_dec = decode_proto_message(
+            "suyori.common.v1.ExternalId",
+            encode_proto_message("suyori.common.v1.ExternalId", ext),
+        )
+        self.assertTrue(ext_dec["globallyUniqueEpisodeId"])
+        self.assertEqual(from_proto_json(common_v1.ExternalId, ext_dec), ext)
+
+        # Public API display name fields
+        link = api_v1.TrackerLinkSummary(
+            plugin_id="library-example",
+            account_handle="user",
+            plugin_display_name="Example Tracker",
+        )
+        self.assertEqual(
+            from_proto_json(api_v1.TrackerLinkSummary, to_proto_json(link)),
+            link,
+        )
+        conflict = api_v1.SyncConflict(
+            conflict_id="c-1",
+            plugin_id="library-example",
+            plugin_display_name="Example Tracker",
+        )
+        self.assertEqual(
+            from_proto_json(api_v1.SyncConflict, to_proto_json(conflict)),
+            conflict,
+        )
+
+        # Plugin v1.1.0 capability declarations & SearchSubtitlesRequest.file_hashes
+        lib_caps = plugin_v1.LibraryCapabilities(
+            native_id_provider="example",
+            supported_id_providers=["example", "secondary"],
+        )
+        self.assertEqual(
+            from_proto_json(
+                plugin_v1.LibraryCapabilities,
+                decode_proto_message(
+                    "suyori.plugin.v1.LibraryCapabilities",
+                    encode_proto_message("suyori.plugin.v1.LibraryCapabilities", lib_caps),
+                ),
+            ),
+            lib_caps,
+        )
+        meta_caps = plugin_v1.MetadataCapabilities(native_id_provider="example")
+        self.assertEqual(from_proto_json(plugin_v1.MetadataCapabilities, to_proto_json(meta_caps)), meta_caps)
+        rec_caps = plugin_v1.RecommendationCapabilities(
+            supported_seed_id_providers=["example", "secondary"]
+        )
+        self.assertEqual(
+            from_proto_json(plugin_v1.RecommendationCapabilities, to_proto_json(rec_caps)),
+            rec_caps,
+        )
+        sub_caps = plugin_v1.SubtitleCapabilities(supported_hash_algorithms=["hash_v1", "sha256"])
+        self.assertEqual(from_proto_json(plugin_v1.SubtitleCapabilities, to_proto_json(sub_caps)), sub_caps)
+        sub_req = plugin_v1.SearchSubtitlesRequest(file_hashes={"hash_v1": "deadbeef"})
+        self.assertEqual(
+            from_proto_json(
+                plugin_v1.SearchSubtitlesRequest,
+                decode_proto_message(
+                    "suyori.plugin.v1.SearchSubtitlesRequest",
+                    encode_proto_message("suyori.plugin.v1.SearchSubtitlesRequest", sub_req),
+                ),
+            ),
+            sub_req,
+        )
+
+        # Backward compatibility: v1.0.0 payload without v1.1.0 fields decodes to safe defaults
+        v1_0_caps = from_proto_json(
+            common_v1.ClientCapabilities, {"clientId": "legacy", "platform": "desktop"}
+        )
+        self.assertFalse(v1_0_caps.supports_webgpu)
+        self.assertFalse(v1_0_caps.supports_tone_mapping)
+        self.assertEqual(v1_0_caps.supplemental_video_codecs, [])
+        self.assertEqual(v1_0_caps.supported_subtitle_renderers, [])
 
     def test_enum_coercion_uses_wire_numbers_not_positions(self) -> None:
         # Descriptor-backed lookup matches exact wire numbers

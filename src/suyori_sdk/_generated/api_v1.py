@@ -1,6 +1,6 @@
 """Generated Proto3 models for ``suyori.api.v1``.
 
-Source commit: a461333dfb12b923119cf985357db893158fee13
+Source commit: fd0e4a07cb4e943094840082f6550bc8bb3d1f28
 Do not edit by hand; regenerate via ``python3 scripts/generate.py``.
 """
 
@@ -683,6 +683,7 @@ class SyncConflict:
     local_value: str = ""
     remote_value: str = ""
     detected_at: str | None = None
+    plugin_display_name: str = ""
 
 
 @dataclass(slots=True)
@@ -708,6 +709,7 @@ class TrackerLinkSummary:
     domains: list[common_v1.MediaDomain] = field(default_factory=list)
     declaratively_managed: bool = False
     last_synced_at: str | None = None
+    plugin_display_name: str = ""
 
 
 @dataclass(slots=True)

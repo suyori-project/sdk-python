@@ -1,6 +1,6 @@
 """Generated Proto3 models for ``suyori.ops.v1``.
 
-Source commit: a461333dfb12b923119cf985357db893158fee13
+Source commit: fd0e4a07cb4e943094840082f6550bc8bb3d1f28
 Do not edit by hand; regenerate via ``python3 scripts/generate.py``.
 """
 

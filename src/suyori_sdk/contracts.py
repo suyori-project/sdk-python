@@ -17,6 +17,7 @@ from ._generated import (
     common_v1,
     ops_v1,
     plugin_v1,
+    relay_v1,
 )
 from ._generated.api_v1 import (
     LibraryEntry,
@@ -170,6 +171,7 @@ __all__ = [
     "common_v1",
     "ops_v1",
     "plugin_v1",
+    "relay_v1",
     "AnimeFormat",
     "CanonicalRef",
     "CircuitBreakerState",

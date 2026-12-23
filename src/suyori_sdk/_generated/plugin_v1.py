@@ -1,6 +1,6 @@
 """Generated Proto3 models for ``suyori.plugin.v1``.
 
-Source commit: a461333dfb12b923119cf985357db893158fee13
+Source commit: fd0e4a07cb4e943094840082f6550bc8bb3d1f28
 Do not edit by hand; regenerate via ``python3 scripts/generate.py``.
 """
 
@@ -661,6 +661,8 @@ class LibraryCapabilities:
     supports_oauth_linking: bool = False
     score_max: int = 0
     score_step: float = 0.0
+    native_id_provider: str = ""
+    supported_id_providers: list[str] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -799,6 +801,7 @@ class MetadataCapabilities:
     supports_artwork: bool = False
     supports_search: bool = False
     max_batch_size: int = 0
+    native_id_provider: str = ""
 
 
 @dataclass(slots=True)
@@ -940,6 +943,7 @@ class RecommendationCapabilities:
     supported_domains: list[common_v1.MediaDomain] = field(default_factory=list)
     supports_seed_media: bool = False
     supports_profile_history: bool = False
+    supported_seed_id_providers: list[str] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -1131,6 +1135,7 @@ class SearchSubtitlesRequest:
     file_hash: str = ""
     release_title: str = ""
     file_name: str | None = None
+    file_hashes: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -1274,6 +1279,7 @@ class SubtitleCapabilities:
     supports_release_title_search: bool = False
     supports_hearing_impaired_filter: bool = False
     supports_forced_filter: bool = False
+    supported_hash_algorithms: list[str] = field(default_factory=list)
 
 
 @dataclass(slots=True)

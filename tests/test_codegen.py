@@ -26,10 +26,10 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 class TestGeneratedContracts(unittest.TestCase):
     def test_descriptor_counts_and_enum_bijection(self) -> None:
         self.assertEqual(len(GENERATED_CONTRACTS_COMMIT), 40)
-        self.assertGreaterEqual(len(ENUM_NAME_TO_NUMBER), 23)
-        self.assertGreaterEqual(len(MESSAGE_DESCRIPTORS), 316)
-        self.assertGreaterEqual(len(SERVICE_DESCRIPTORS), 26)
-        self.assertGreaterEqual(len(PROCEDURE_DESCRIPTORS), 120)
+        self.assertGreaterEqual(len(ENUM_NAME_TO_NUMBER), 26)
+        self.assertGreaterEqual(len(MESSAGE_DESCRIPTORS), 326)
+        self.assertGreaterEqual(len(SERVICE_DESCRIPTORS), 27)
+        self.assertGreaterEqual(len(PROCEDURE_DESCRIPTORS), 123)
         self.assertIn(
             ("suyori.plugin.v1.SubtitlesPluginService", "GetSubtitleCapabilities"),
             PROCEDURE_DESCRIPTORS,
@@ -38,6 +38,19 @@ class TestGeneratedContracts(unittest.TestCase):
             ("suyori.plugin.v1.PlaybackEnrichmentPluginService", "GetEnrichmentCapabilities"),
             PROCEDURE_DESCRIPTORS,
         )
+        self.assertIn(
+            ("suyori.relay.v1.RelayControlService", "ResolveRelayGrant"),
+            PROCEDURE_DESCRIPTORS,
+        )
+        self.assertIn(
+            ("suyori.relay.v1.RelayControlService", "RenewRelayGrant"),
+            PROCEDURE_DESCRIPTORS,
+        )
+        watch_rpc = PROCEDURE_DESCRIPTORS[
+            ("suyori.relay.v1.RelayControlService", "WatchRevocations")
+        ]
+        self.assertTrue(watch_rpc.server_streaming)
+        self.assertFalse(watch_rpc.client_streaming)
 
         for fqn, name_to_num in ENUM_NAME_TO_NUMBER.items():
             num_to_name = ENUM_NUMBER_TO_NAME[fqn]
