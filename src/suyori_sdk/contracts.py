@@ -18,7 +18,13 @@ from ._generated import (
     ops_v1,
     plugin_v1,
 )
-from ._generated.api_v1 import LibraryEntry
+from ._generated.api_v1 import (
+    LibraryEntry,
+    PlaybackFailureReason,
+    PlaybackPreferences,
+    PlaybackResumeState,
+    StreamSelectionMode,
+)
 from ._generated.common_v1 import (
     AnimeFormat,
     CanonicalRef,
@@ -184,11 +190,15 @@ __all__ = [
     "MediaDomain",
     "PageRequest",
     "PageResponse",
+    "PlaybackFailureReason",
+    "PlaybackPreferences",
+    "PlaybackResumeState",
     "PluginCategory",
     "PluginManifest",
     "RateLimitBucket",
     "RelationType",
     "ReleaseStatus",
+    "StreamSelectionMode",
     "SyncRole",
     "WatchStatus",
     "camel_to_snake",

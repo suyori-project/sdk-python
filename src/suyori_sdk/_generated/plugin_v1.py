@@ -1,6 +1,6 @@
 """Generated Proto3 models for ``suyori.plugin.v1``.
 
-Source commit: 1da58f62462708196bfebe18868fb7ef7be78227
+Source commit: a461333dfb12b923119cf985357db893158fee13
 Do not edit by hand; regenerate via ``python3 scripts/generate.py``.
 """
 
@@ -183,6 +183,15 @@ class DeleteRemoteEntriesResponse:
 
 
 @dataclass(slots=True)
+class EnrichmentCapabilities:
+    supported_domains: list[common_v1.MediaDomain] = field(default_factory=list)
+    supported_segment_kinds: list[MediaSegmentKind] = field(default_factory=list)
+    supports_segments: bool = False
+    supports_chapters: bool = False
+    supports_trickplay: bool = False
+
+
+@dataclass(slots=True)
 class EpisodeMetadata:
     episode_ref: common_v1.EpisodeRef | None = None
     titles: list[common_v1.LocalizedText] = field(default_factory=list)
@@ -315,6 +324,16 @@ class GetDatasetRevisionRequest:
 class GetDatasetRevisionResponse:
     revision: str = ""
     total_mappings: int = 0
+
+
+@dataclass(slots=True)
+class GetEnrichmentCapabilitiesRequest:
+    pass
+
+
+@dataclass(slots=True)
+class GetEnrichmentCapabilitiesResponse:
+    capabilities: EnrichmentCapabilities | None = None
 
 
 @dataclass(slots=True)
@@ -516,6 +535,16 @@ class GetStorageDirectUrlResponse:
     url: str = ""
     headers: dict[str, str] = field(default_factory=dict)
     expires_at: str | None = None
+
+
+@dataclass(slots=True)
+class GetSubtitleCapabilitiesRequest:
+    pass
+
+
+@dataclass(slots=True)
+class GetSubtitleCapabilitiesResponse:
+    capabilities: SubtitleCapabilities | None = None
 
 
 @dataclass(slots=True)
@@ -1011,6 +1040,8 @@ class RemoteLibraryEntry:
     clear_score: bool = False
     clear_notes: bool = False
     clear_custom_lists: bool = False
+    clear_started_at: bool = False
+    clear_completed_at: bool = False
 
 
 @dataclass(slots=True)
@@ -1233,6 +1264,16 @@ class StorageItem:
     size_bytes: int = 0
     modified_at: str | None = None
     hashes: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(slots=True)
+class SubtitleCapabilities:
+    supported_domains: list[common_v1.MediaDomain] = field(default_factory=list)
+    supported_formats: list[str] = field(default_factory=list)
+    supports_file_hash_search: bool = False
+    supports_release_title_search: bool = False
+    supports_hearing_impaired_filter: bool = False
+    supports_forced_filter: bool = False
 
 
 @dataclass(slots=True)

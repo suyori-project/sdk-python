@@ -24,7 +24,14 @@ from suyori_sdk import (
     from_proto_json,
     plugin_v1,
 )
-from suyori_sdk._proto_well_known import encode_len_delimited, encode_tag, encode_varint
+from suyori_sdk._generated.descriptors import FieldDescriptor
+from suyori_sdk._proto_well_known import (
+    decode_fieldmask,
+    encode_fieldmask,
+    encode_len_delimited,
+    encode_tag,
+    encode_varint,
+)
 from suyori_sdk._serde import _coerce_enum
 
 
@@ -115,15 +122,46 @@ class TestProtoWireCodec(unittest.TestCase):
         self.assertEqual(h_dec["checkedAt"], "2026-12-22T12:34:56.123456789Z")
         self.assertEqual(h_dec["details"], {"upstream_host": "api.example.invalid", "region": "eu"})
 
-        # FieldMask round-trip
+        # FieldMask round-trip: ProtoJSON camelCase <-> binary snake_case
         upd = {
             "profileId": "p-1",
             "canonicalMediaId": "m-1",
-            "updateMask": "status,scoreNormalized",
+            "updateMask": "status,scoreNormalized,customLists,startedAt,completedAt",
         }
         u_wire = encode_proto_message("suyori.api.v1.UpdateLibraryEntryRequest", upd)
         u_dec = decode_proto_message("suyori.api.v1.UpdateLibraryEntryRequest", u_wire)
-        self.assertEqual(u_dec["updateMask"], "status,scoreNormalized")
+        self.assertEqual(
+            u_dec["updateMask"],
+            "status,scoreNormalized,customLists,startedAt,completedAt",
+        )
+        # Verify exact binary wire paths use snake_case per Proto3 FieldMask spec
+        fm_wire = encode_fieldmask("status,scoreNormalized,fooBar.bazQux,aBC")
+        expected_fm_wire = (
+            encode_len_delimited(1, b"status")
+            + encode_len_delimited(1, b"score_normalized")
+            + encode_len_delimited(1, b"foo_bar.baz_qux")
+            + encode_len_delimited(1, b"a_b_c")
+        )
+        self.assertEqual(fm_wire, expected_fm_wire)
+        self.assertEqual(
+            decode_fieldmask(expected_fm_wire, 0, len(expected_fm_wire)),
+            "status,scoreNormalized,fooBar.bazQux,aBC",
+        )
+        # List input with mixed snake_case and camelCase normalizes to snake_case on wire
+        list_wire = encode_fieldmask(["score_normalized", "customLists", "nestedPath.subField"])
+        self.assertEqual(
+            list_wire,
+            encode_len_delimited(1, b"score_normalized")
+            + encode_len_delimited(1, b"custom_lists")
+            + encode_len_delimited(1, b"nested_path.sub_field"),
+        )
+        self.assertEqual(
+            decode_fieldmask(list_wire, 0, len(list_wire)),
+            "scoreNormalized,customLists,nestedPath.subField",
+        )
+        with self.assertRaises(ProtoDecodeError):
+            bad_fm = encode_len_delimited(1, b"\xff\xfe")
+            decode_fieldmask(bad_fm, 0, len(bad_fm))
 
     def test_optional_defaults_oneof_uint64_and_name_collision_packages(self) -> None:
         # Optional uint32 = 0 must be preserved on wire (explicit presence)
@@ -206,22 +244,145 @@ class TestProtoWireCodec(unittest.TestCase):
         # Invalid UTF-8
         with self.assertRaises(ProtoDecodeError):
             decode_proto_message("suyori.common.v1.CanonicalRef", b"\x0a\x02\xff\xfe")
-        # Unknown enum wire number
-        with self.assertRaises(ProtoDecodeError):
-            decode_proto_message("suyori.common.v1.CanonicalRef", encode_tag(2, 0) + encode_varint(999))
         # Excessive nesting depth on ValidateConfigRequest.config (field 1)
         nested = encode_len_delimited(1, encode_len_delimited(1, encode_len_delimited(5, b"")))
         with self.assertRaises(ProtoDecodeError):
             decode_proto_message("suyori.plugin.v1.ValidateConfigRequest", nested, max_depth=1)
+
+    def test_open_enum_forward_compatibility_across_wire_forms(self) -> None:
+        # 1. Singular unknown positive and negative open-enum wire numbers
+        raw_pos = encode_len_delimited(1, b"m-99") + encode_tag(2, 0) + encode_varint(999)
+        dec_pos = decode_proto_message("suyori.common.v1.CanonicalRef", raw_pos)
+        self.assertEqual(dec_pos, {"canonicalId": "m-99", "domain": 999})
+        self.assertEqual(encode_proto_message("suyori.common.v1.CanonicalRef", dec_pos), raw_pos)
+        ref_pos = from_proto_json(common_v1.CanonicalRef, dec_pos)
+        self.assertEqual(ref_pos.domain, MediaDomain.UNSPECIFIED)
+
+        raw_neg = encode_len_delimited(1, b"m-neg") + encode_tag(2, 0) + encode_varint(-7)
+        dec_neg = decode_proto_message("suyori.common.v1.CanonicalRef", raw_neg)
+        self.assertEqual(dec_neg, {"canonicalId": "m-neg", "domain": -7})
+        self.assertEqual(encode_proto_message("suyori.common.v1.CanonicalRef", dec_neg), raw_neg)
+        self.assertEqual(
+            from_proto_json(common_v1.CanonicalRef, dec_neg).domain,
+            MediaDomain.UNSPECIFIED,
+        )
+
+        # 2. Repeated packed unknown open-enum wire number
+        packed_cats = encode_varint(3) + encode_varint(999) + encode_varint(16)
+        raw_packed = encode_len_delimited(1, b"demo") + encode_len_delimited(6, packed_cats)
+        dec_packed = decode_proto_message("suyori.plugin.v1.PluginManifest", raw_packed)
+        self.assertEqual(
+            dec_packed["categories"],
+            ["PLUGIN_CATEGORY_METADATA", 999, "PLUGIN_CATEGORY_IMPORT_EXPORT"],
+        )
+        manifest_packed = from_proto_json(plugin_v1.PluginManifest, dec_packed)
+        self.assertEqual(
+            manifest_packed.categories,
+            [
+                PluginCategory.METADATA,
+                PluginCategory.UNSPECIFIED,
+                PluginCategory.IMPORT_EXPORT,
+            ],
+        )
+
+        # 3. Repeated unpacked unknown open-enum wire number
+        raw_unpacked = (
+            encode_len_delimited(1, b"demo")
+            + encode_tag(6, 0) + encode_varint(3)
+            + encode_tag(6, 0) + encode_varint(999)
+            + encode_tag(6, 0) + encode_varint(16)
+        )
+        dec_unpacked = decode_proto_message("suyori.plugin.v1.PluginManifest", raw_unpacked)
+        self.assertEqual(dec_unpacked, dec_packed)
+        reencoded = encode_proto_message("suyori.plugin.v1.PluginManifest", dec_unpacked)
+        self.assertEqual(decode_proto_message("suyori.plugin.v1.PluginManifest", reencoded), dec_packed)
+
+        # 4. Map<string, Enum> values with known, default(0), and unknown open-enum numbers
+        synth_fqn = "suyori.test.v1.EnumMapHolder"
+        MESSAGE_DESCRIPTORS[synth_fqn] = (
+            FieldDescriptor(
+                1,
+                "domains_by_key",
+                "domainsByKey",
+                "map",
+                "map",
+                map_key_type="string",
+                map_val_kind="enum",
+                map_val_type="suyori.common.v1.MediaDomain",
+            ),
+        )
+        try:
+            payload = {
+                "domainsByKey": {
+                    "known": MediaDomain.ANIME,
+                    "default": MediaDomain.UNSPECIFIED,
+                    "future": 999,
+                }
+            }
+            wire = encode_proto_message(synth_fqn, payload)
+            decoded_map = decode_proto_message(synth_fqn, wire)
+            self.assertEqual(
+                decoded_map["domainsByKey"],
+                {
+                    "known": "MEDIA_DOMAIN_ANIME",
+                    "default": "MEDIA_DOMAIN_UNSPECIFIED",
+                    "future": 999,
+                },
+            )
+            self.assertEqual(encode_proto_message(synth_fqn, decoded_map), wire)
+        finally:
+            del MESSAGE_DESCRIPTORS[synth_fqn]
+
+    def test_v1_0_0_contracts_wire_additions(self) -> None:
+        # P0-1: EpisodeRef.episode_number optional presence distinguishes Episode 0 from unset
+        ep0_wire = encode_proto_message(
+            "suyori.common.v1.EpisodeRef",
+            {"canonicalEpisodeId": "ep-0", "episodeNumber": 0, "seasonNumber": 0},
+        )
+        ep0_dec = decode_proto_message("suyori.common.v1.EpisodeRef", ep0_wire)
+        self.assertEqual(ep0_dec["episodeNumber"], 0)
+        self.assertEqual(ep0_dec["seasonNumber"], 0)
+
+        ep_unset_wire = encode_proto_message(
+            "suyori.common.v1.EpisodeRef", {"canonicalEpisodeId": "ep-none"}
+        )
+        ep_unset_dec = decode_proto_message("suyori.common.v1.EpisodeRef", ep_unset_wire)
+        self.assertNotIn("episodeNumber", ep_unset_dec)
+
+        # P0-2: RemoteLibraryEntry clear_started_at / clear_completed_at
+        rem_wire = encode_proto_message(
+            "suyori.plugin.v1.RemoteLibraryEntry",
+            {"clearStartedAt": True, "clearCompletedAt": True},
+        )
+        rem_dec = decode_proto_message("suyori.plugin.v1.RemoteLibraryEntry", rem_wire)
+        self.assertTrue(rem_dec["clearStartedAt"])
+        self.assertTrue(rem_dec["clearCompletedAt"])
+
+        # P0-3: PlaybackResumeState on LibraryEntry & GetMediaResponse
+        entry_wire = encode_proto_message(
+            "suyori.api.v1.LibraryEntry",
+            {
+                "profileId": "p-1",
+                "resume": {
+                    "canonicalEpisodeId": "ep-3",
+                    "positionSeconds": 412.5,
+                    "durationSeconds": 1440.0,
+                    "updatedAt": "2026-12-22T10:00:00Z",
+                },
+            },
+        )
+        entry_dec = decode_proto_message("suyori.api.v1.LibraryEntry", entry_wire)
+        self.assertEqual(entry_dec["resume"]["canonicalEpisodeId"], "ep-3")
+        self.assertEqual(entry_dec["resume"]["positionSeconds"], 412.5)
 
     def test_enum_coercion_uses_wire_numbers_not_positions(self) -> None:
         # Descriptor-backed lookup matches exact wire numbers
         ref = from_proto_json(common_v1.CanonicalRef, {"canonicalId": "m-1", "domain": 3})
         self.assertEqual(ref.domain, MediaDomain.MOVIE)
 
-        # Out-of-range wire number rejected
-        with self.assertRaises(ValueError):
-            from_proto_json(common_v1.CanonicalRef, {"canonicalId": "m-1", "domain": 99})
+        # Unknown open-enum wire number falls back to 0 (*_UNSPECIFIED)
+        ref_unknown = from_proto_json(common_v1.CanonicalRef, {"canonicalId": "m-1", "domain": 99})
+        self.assertEqual(ref_unknown.domain, MediaDomain.UNSPECIFIED)
 
         # Unregistered enum refuses positional int indexing (regression test)
         with self.assertRaises(ValueError):

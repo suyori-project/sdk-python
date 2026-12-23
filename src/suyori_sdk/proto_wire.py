@@ -55,7 +55,6 @@ _PACKABLE_SCALARS = _VARINT_TYPES | _FIXED64_TYPES | _FIXED32_TYPES
 
 def _coerce_enum_number(enum_fqn: str, raw: Any, field_name: str) -> int:
     name_to_num = ENUM_NAME_TO_NUMBER[enum_fqn]
-    num_to_name = ENUM_NUMBER_TO_NAME[enum_fqn]
     if isinstance(raw, Enum):
         raw = raw.value
     if isinstance(raw, bool):
@@ -65,10 +64,31 @@ def _coerce_enum_number(enum_fqn: str, raw: Any, field_name: str) -> int:
             return name_to_num[raw]
         raise ValueError(f"unknown enum value {raw!r} for {enum_fqn} ({field_name})")
     if isinstance(raw, int):
-        if raw in num_to_name:
+        if MIN_INT32 <= raw <= MAX_INT32:
             return raw
-        raise ValueError(f"unknown enum number {raw!r} for {enum_fqn} ({field_name})")
+        raise ValueError(f"enum number out of int32 range {raw!r} for {enum_fqn} ({field_name})")
     raise ValueError(f"invalid enum type for {field_name}: {type(raw).__name__}")
+
+
+def _decode_enum_number(enum_fqn: str, raw: int) -> str | int:
+    num = to_signed(raw, 32)
+    return ENUM_NUMBER_TO_NAME[enum_fqn].get(num, num)
+
+
+def _default_map_value(kind: str, type_name: str) -> Any:
+    if kind == "enum":
+        return ENUM_NUMBER_TO_NAME[type_name].get(0, 0)
+    if kind == "message":
+        return {}
+    if type_name in ("string", "bytes"):
+        return ""
+    if type_name == "bool":
+        return False
+    if type_name in ("float", "double"):
+        return 0.0
+    if type_name in ("int64", "uint64", "sint64", "fixed64", "sfixed64"):
+        return "0"
+    return 0
 
 
 def _encode_scalar(fnum: int, stype: str, val: Any, name: str, *, emit_default: bool) -> bytes:
@@ -257,7 +277,7 @@ def _decode_field_value(
         assert fd.map_key_type is not None and fd.map_val_kind is not None and fd.map_val_type is not None
         ep, ee = pos, pos + length
         key: Any = ""
-        val: Any = "" if fd.map_val_type == "string" else (0 if fd.map_val_kind == "scalar" else None)
+        val: Any = _default_map_value(fd.map_val_kind, fd.map_val_type)
         while ep < ee:
             et, ep = decode_varint(buf, ep, ee)
             ef, ew = et >> 3, et & 0x7
@@ -267,9 +287,13 @@ def _decode_field_value(
                 if fd.map_val_kind == "scalar":
                     val, ep = _decode_scalar(fd.map_val_type, ew, buf, ep, ee)
                 elif fd.map_val_kind == "enum":
+                    if ew != WIRE_VARINT:
+                        raise ProtoDecodeError(f"expected varint for map enum value {fd.proto_name}")
                     raw, ep = decode_varint(buf, ep, ee)
-                    val = ENUM_NUMBER_TO_NAME[fd.map_val_type].get(raw, raw)
+                    val = _decode_enum_number(fd.map_val_type, raw)
                 else:
+                    if ew != WIRE_LEN:
+                        raise ProtoDecodeError(f"expected length-delimited map message {fd.proto_name}")
                     vlen, ep = decode_varint(buf, ep, ee)
                     if ep + vlen > ee:
                         raise ProtoDecodeError("truncated map value message")
@@ -291,10 +315,7 @@ def _decode_field_value(
         while pp < pe:
             if fd.kind == "enum":
                 raw, pp = decode_varint(buf, pp, pe)
-                name = ENUM_NUMBER_TO_NAME[fd.type_name].get(raw)
-                if name is None:
-                    raise ProtoDecodeError(f"unknown enum number {raw} for {fd.type_name}")
-                items.append(name)
+                items.append(_decode_enum_number(fd.type_name, raw))
             else:
                 pw = WIRE_FIXED32 if fd.type_name in _FIXED32_TYPES else (
                     WIRE_FIXED64 if fd.type_name in _FIXED64_TYPES else WIRE_VARINT
@@ -309,10 +330,7 @@ def _decode_field_value(
         if wtype != WIRE_VARINT:
             raise ProtoDecodeError(f"expected varint for enum {fd.proto_name}")
         raw, pos = decode_varint(buf, pos, end)
-        name = ENUM_NUMBER_TO_NAME[fd.type_name].get(raw)
-        if name is None:
-            raise ProtoDecodeError(f"unknown enum number {raw} for {fd.type_name}")
-        val = name
+        val = _decode_enum_number(fd.type_name, raw)
     else:
         if wtype != WIRE_LEN:
             raise ProtoDecodeError(f"expected length-delimited message for {fd.proto_name}")
