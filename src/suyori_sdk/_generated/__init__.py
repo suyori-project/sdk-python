@@ -1,6 +1,6 @@
 """Generated Suyori v1 contract models and wire descriptors.
 
-Source commit: 1da58f62462708196bfebe18868fb7ef7be78227
+Source commit: a461333dfb12b923119cf985357db893158fee13
 Do not edit by hand; regenerate via ``python3 scripts/generate.py``.
 """
 
@@ -22,11 +22,13 @@ _PACKAGE_MODULES: Final[tuple[tuple[str, object], ...]] = (("suyori.api.v1", api
 
 def _collect_types(fqns: object) -> dict[type, str]:
     mapping: dict[type, str] = {}
+    ordered_pkgs = sorted(_PACKAGE_MODULES, key=lambda item: len(item[0]), reverse=True)
     for fqn in fqns:  # type: ignore[attr-defined]
-        pkg, _, name = fqn.rpartition('.')
-        for mod_pkg, mod in _PACKAGE_MODULES:
-            if mod_pkg == pkg:
-                mapping[getattr(mod, name)] = fqn
+        for mod_pkg, mod in ordered_pkgs:
+            prefix = f'{mod_pkg}.'
+            if fqn.startswith(prefix):
+                py_name = fqn[len(prefix):].replace('.', '_')
+                mapping[getattr(mod, py_name)] = fqn
                 break
     return mapping
 

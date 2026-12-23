@@ -42,9 +42,18 @@ def camel_to_upper_snake(name: str) -> str:
     return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", s1).upper()
 
 
-def enum_member_name(enum_name: str, proto_val_name: str) -> str:
-    prefix = f"{camel_to_upper_snake(enum_name)}_"
-    short = proto_val_name[len(prefix) :] if proto_val_name.startswith(prefix) else proto_val_name
+def enum_member_name(
+    enum_name: str, proto_val_name: str, *, short_name: str | None = None
+) -> str:
+    candidates = [enum_name]
+    if short_name and short_name != enum_name:
+        candidates.append(short_name)
+    short = proto_val_name
+    for cand in candidates:
+        prefix = f"{camel_to_upper_snake(cand)}_"
+        if proto_val_name.startswith(prefix):
+            short = proto_val_name[len(prefix) :]
+            break
     short = short or proto_val_name
     return f"_{short}" if (short[0].isdigit() or keyword.iskeyword(short)) else short
 
@@ -62,7 +71,7 @@ def read_lock_commit(lock_path: pathlib.Path) -> str:
 
 
 def _py_type_for_field(
-    rf: RawField, pkg: str, enum_fqns: set[str], msg_fqns: set[str],
+    rf: RawField, pkg: str, scope: str, enum_fqns: set[str], msg_fqns: set[str],
     enum_map: dict[str, RawEnum], msg_map: dict[str, RawMessage],
 ) -> tuple[str, str]:
     def _ref_expr(kind: str, fqn: str) -> str:
@@ -79,11 +88,11 @@ def _py_type_for_field(
 
     if rf.type_ref == "map":
         assert rf.map_key_type is not None and rf.map_val_type is not None
-        kk, kf = resolve_type(rf.map_key_type, pkg, enum_fqns, msg_fqns)
-        vk, vf = resolve_type(rf.map_val_type, pkg, enum_fqns, msg_fqns)
+        kk, kf = resolve_type(rf.map_key_type, scope, enum_fqns, msg_fqns)
+        vk, vf = resolve_type(rf.map_val_type, scope, enum_fqns, msg_fqns)
         return f"dict[{_ref_expr(kk, kf)}, {_ref_expr(vk, vf)}]", "field(default_factory=dict)"
 
-    kind, fqn = resolve_type(rf.type_ref, pkg, enum_fqns, msg_fqns)
+    kind, fqn = resolve_type(rf.type_ref, scope, enum_fqns, msg_fqns)
     expr = _ref_expr(kind, fqn)
     if rf.repeated:
         return f"list[{expr}]", "field(default_factory=list)"
@@ -92,8 +101,10 @@ def _py_type_for_field(
     if kind == "scalar":
         return expr, _SCALAR_DEFAULTS[fqn]
     if kind == "enum":
-        zero_name = min(enum_map[fqn].values, key=lambda kv: kv[1])[0]
-        return expr, f"{expr}.{enum_member_name(enum_map[fqn].name, zero_name)}"
+        target_enum = enum_map[fqn]
+        zero_name = min(target_enum.values, key=lambda kv: kv[1])[0]
+        short_name = target_enum.fqn.rsplit(".", 1)[-1]
+        return expr, f"{expr}.{enum_member_name(target_enum.name, zero_name, short_name=short_name)}"
     if fqn == "google.protobuf.Struct":
         return "dict[str, Any]", "field(default_factory=dict)"
     if fqn == "google.protobuf.FieldMask":
@@ -140,13 +151,13 @@ def render_descriptors(
         for rf in sorted(msg.fields, key=lambda f: f.number):
             if rf.type_ref == "map":
                 assert rf.map_key_type is not None and rf.map_val_type is not None
-                vk, vf = resolve_type(rf.map_val_type, msg.package, enum_fqns, msg_fqns)
+                vk, vf = resolve_type(rf.map_val_type, msg.fqn, enum_fqns, msg_fqns)
                 lines.append(
                     f"        FieldDescriptor({rf.number}, {rf.proto_name!r}, {rf.json_name!r}, "
                     f"'map', 'map', map_key_type={rf.map_key_type!r}, map_val_kind={vk!r}, map_val_type={vf!r}),"
                 )
             else:
-                kind, fqn = resolve_type(rf.type_ref, msg.package, enum_fqns, msg_fqns)
+                kind, fqn = resolve_type(rf.type_ref, msg.fqn, enum_fqns, msg_fqns)
                 extras = "".join([
                     ", repeated=True" if rf.repeated else "",
                     ", optional=True" if rf.optional else "",
@@ -189,8 +200,10 @@ def render_package_module(
     for msg in pkg_messages:
         for rf in msg.fields:
             if rf.type_ref == "map":
-                continue
-            kind, fqn = resolve_type(rf.type_ref, pkg, enum_fqns, msg_fqns)
+                assert rf.map_val_type is not None
+                kind, fqn = resolve_type(rf.map_val_type, msg.fqn, enum_fqns, msg_fqns)
+            else:
+                kind, fqn = resolve_type(rf.type_ref, msg.fqn, enum_fqns, msg_fqns)
             if kind == "scalar" or fqn in WELL_KNOWN_TYPES:
                 continue
             target_pkg = enum_map[fqn].package if kind == "enum" else msg_map[fqn].package
@@ -211,9 +224,10 @@ def render_package_module(
         lines.extend(f"from . import {pkg_to_module(dp)}" for dp in sorted(dep_pkgs))
 
     for en in sorted(pkg_enums, key=lambda e: e.name):
+        short_name = en.fqn.rsplit(".", 1)[-1]
         lines.extend(["", "", f"class {en.name}(StrEnum):"])
         for vname, _vnum in sorted(en.values, key=lambda kv: (kv[1], kv[0])):
-            lines.append(f'    {enum_member_name(en.name, vname)} = "{vname}"')
+            lines.append(f'    {enum_member_name(en.name, vname, short_name=short_name)} = "{vname}"')
 
     for msg in sorted(pkg_messages, key=lambda m: m.name):
         lines.extend(["", "", "@dataclass(slots=True)", f"class {msg.name}:"])
@@ -222,7 +236,7 @@ def render_package_module(
             continue
         for rf in sorted(msg.fields, key=lambda f: f.number):
             py_type, default_expr = _py_type_for_field(
-                rf, pkg, enum_fqns, msg_fqns, enum_map, msg_map
+                rf, pkg, msg.fqn, enum_fqns, msg_fqns, enum_map, msg_map
             )
             fname = f"{rf.proto_name}_" if keyword.iskeyword(rf.proto_name) else rf.proto_name
             lines.append(f"    {fname}: {py_type} = {default_expr}")
@@ -249,11 +263,13 @@ def render_init(
         f"_PACKAGE_MODULES: Final[tuple[tuple[str, object], ...]] = ({pkg_pairs},)", "",
         "def _collect_types(fqns: object) -> dict[type, str]:",
         "    mapping: dict[type, str] = {}",
+        "    ordered_pkgs = sorted(_PACKAGE_MODULES, key=lambda item: len(item[0]), reverse=True)",
         "    for fqn in fqns:  # type: ignore[attr-defined]",
-        "        pkg, _, name = fqn.rpartition('.')",
-        "        for mod_pkg, mod in _PACKAGE_MODULES:",
-        "            if mod_pkg == pkg:",
-        "                mapping[getattr(mod, name)] = fqn",
+        "        for mod_pkg, mod in ordered_pkgs:",
+        "            prefix = f'{mod_pkg}.'",
+        "            if fqn.startswith(prefix):",
+        "                py_name = fqn[len(prefix):].replace('.', '_')",
+        "                mapping[getattr(mod, py_name)] = fqn",
         "                break",
         "    return mapping", "",
         "ENUM_TYPE_TO_FQN: Final[dict[type, str]] = _collect_types(ENUM_NAME_TO_NUMBER)",

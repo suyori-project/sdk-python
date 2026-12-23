@@ -97,6 +97,16 @@ class TestProtoWireAndChunkedServer(unittest.TestCase):
         with PluginServer(plugin, host="127.0.0.1", port=0) as server:
             server.register_rpc(
                 "suyori.plugin.v1.MetadataPluginService",
+                "GetMetadataCapabilities",
+                lambda _req: {
+                    "capabilities": {
+                        "supportedDomains": [MediaDomain.ANIME.value],
+                        "supportsSearch": True,
+                    }
+                },
+            )
+            server.register_rpc(
+                "suyori.plugin.v1.MetadataPluginService",
                 "GetMediaMetadata",
                 lambda req: {
                     "metadata": {
@@ -115,6 +125,8 @@ class TestProtoWireAndChunkedServer(unittest.TestCase):
             self.assertEqual(report.health.details, {"transport": "connect"})
             self.assertTrue(report.config_validation.valid)
             self.assertEqual(report.rate_limits[0].remaining, 58)
+            self.assertIn(PluginCategory.METADATA, report.category_probes)
+            self.assertTrue(report.category_probes[PluginCategory.METADATA]["capabilities"]["supportsSearch"])
 
             # Config validation with nested Struct over binary proto
             bad_report = assert_plugin_conformance(

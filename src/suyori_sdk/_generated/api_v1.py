@@ -1,6 +1,6 @@
 """Generated Proto3 models for ``suyori.api.v1``.
 
-Source commit: 1da58f62462708196bfebe18868fb7ef7be78227
+Source commit: a461333dfb12b923119cf985357db893158fee13
 Do not edit by hand; regenerate via ``python3 scripts/generate.py``.
 """
 
@@ -277,6 +277,7 @@ class GetMediaResponse:
     episodes: list[plugin_v1.EpisodeMetadata] = field(default_factory=list)
     relations: list[CanonicalMediaRelation] = field(default_factory=list)
     file_inventory: MediaFileInventory | None = None
+    episode_progress: list[PlaybackResumeState] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -348,6 +349,7 @@ class LibraryEntry:
     notes: str = ""
     is_private: bool = False
     custom_lists: list[str] = field(default_factory=list)
+    resume: PlaybackResumeState | None = None
 
 
 @dataclass(slots=True)
@@ -464,6 +466,14 @@ class PlaybackPreferences:
     prefer_original_audio: bool = False
     presence_plugin_id: str | None = None
     stream_selection_mode: StreamSelectionMode | None = None
+
+
+@dataclass(slots=True)
+class PlaybackResumeState:
+    canonical_episode_id: str | None = None
+    position_seconds: float = 0.0
+    duration_seconds: float = 0.0
+    updated_at: str | None = None
 
 
 @dataclass(slots=True)

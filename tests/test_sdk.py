@@ -17,9 +17,12 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from suyori_sdk import (
+    CATEGORY_CONFORMANCE_PROBES,
     CONTRACT_VERSION,
+    PROCEDURE_DESCRIPTORS,
     PUBLIC_API_SERVICES,
     READ_ONLY_OPS_METHODS,
+    SERVICE_DESCRIPTORS,
     AnimeFormat,
     CanonicalRef,
     ClientCapabilities,
@@ -40,12 +43,15 @@ from suyori_sdk import (
     MediaDomain,
     OpsClient,
     PageRequest,
+    PlaybackFailureReason,
+    PlaybackPreferences,
     PluginCategory,
     PluginLifecycle,
     PluginManifest,
     PluginServer,
     RateLimitBucket,
     SecretStr,
+    StreamSelectionMode,
     SuyoriClient,
     WatchStatus,
     assert_plugin_conformance,
@@ -530,6 +536,11 @@ class TestPluginServerAndConformance(unittest.TestCase):
                 },
             )
             server.register_rpc(
+                "suyori.plugin.v1.CatalogPluginService",
+                "ListCatalogDefinitions",
+                lambda _req: {"catalogs": []},
+            )
+            server.register_rpc(
                 "suyori.plugin.v1.MetadataPluginService",
                 "GetMediaMetadata",
                 lambda req: (
@@ -562,6 +573,10 @@ class TestPluginServerAndConformance(unittest.TestCase):
             self.assertEqual(report.config_validation.warnings, ["using default timeout"])
             self.assertEqual(len(report.rate_limits), 1)
             self.assertEqual(report.rate_limits[0].bucket_name, "default")
+            self.assertEqual(
+                set(report.category_probes),
+                {PluginCategory.METADATA, PluginCategory.CATALOG},
+            )
 
             # Conformance with config returning validation errors (still contract-compliant)
             invalid_cfg_report = assert_plugin_conformance(
@@ -727,6 +742,88 @@ class TestPluginServerAndConformance(unittest.TestCase):
             with self.assertRaises(ConformanceError):
                 assert_plugin_conformance(srv.base_url)
 
+        # 5. Missing declared category capability RPC fails conformance
+        sub_manifest = (
+            ManifestBuilder("sub-plugin", "Subtitles", "1.0.0", "MIT")
+            .category(PluginCategory.SUBTITLES)
+            .build()
+        )
+        with PluginServer(
+            _BrokenPlugin(manifest=sub_manifest, health=HealthReport.healthy()),
+            host="127.0.0.1",
+            port=0,
+        ) as srv:
+            with self.assertRaises(ConformanceError):
+                assert_plugin_conformance(srv.base_url)
+            # Missing 'capabilities' object in response also fails conformance
+            srv.register_rpc(
+                "suyori.plugin.v1.SubtitlesPluginService",
+                "GetSubtitleCapabilities",
+                lambda _req: {},
+            )
+            with self.assertRaises(ConformanceError):
+                assert_plugin_conformance(srv.base_url)
+
+    def test_conformance_probes_all_16_declared_categories_json_and_proto(self) -> None:
+        all_categories = [c for c in PluginCategory if c is not PluginCategory.UNSPECIFIED]
+        self.assertEqual(len(all_categories), 16)
+        self.assertEqual(set(CATEGORY_CONFORMANCE_PROBES), set(all_categories))
+        for svc, method in CATEGORY_CONFORMANCE_PROBES.values():
+            self.assertIn((svc, method), PROCEDURE_DESCRIPTORS)
+
+        builder = ManifestBuilder("all-cats", "All Categories", "1.0.0", "MIT OR Apache-2.0")
+        for cat in all_categories:
+            builder.category(cat)
+        full_manifest = builder.domain(MediaDomain.ANIME).build()
+
+        plugin = _BrokenPlugin(manifest=full_manifest, health=HealthReport.healthy())
+        with PluginServer(plugin, host="127.0.0.1", port=0) as srv:
+            for cat, (svc, method) in CATEGORY_CONFORMANCE_PROBES.items():
+                if cat is PluginCategory.CATALOG:
+                    srv.register_rpc(svc, method, lambda _req: {"catalogs": []})
+                elif cat is PluginCategory.SUBTITLES:
+                    srv.register_rpc(
+                        svc,
+                        method,
+                        lambda _req: {
+                            "capabilities": {
+                                "supportedDomains": [MediaDomain.ANIME.value],
+                                "supportedFormats": ["ass", "srt"],
+                                "supportsFileHashSearch": True,
+                            }
+                        },
+                    )
+                elif cat is PluginCategory.PLAYBACK_ENRICHMENT:
+                    srv.register_rpc(
+                        svc,
+                        method,
+                        lambda _req: {
+                            "capabilities": {
+                                "supportedDomains": [MediaDomain.ANIME.value],
+                                "supportsSegments": True,
+                                "supportsChapters": True,
+                                "supportsTrickplay": True,
+                            }
+                        },
+                    )
+                else:
+                    srv.register_rpc(svc, method, lambda _req: {"capabilities": {}})
+
+            for use_proto in (False, True):
+                with self.subTest(use_proto=use_proto):
+                    report = assert_plugin_conformance(srv.base_url, use_proto=use_proto)
+                    self.assertEqual(set(report.category_probes), set(all_categories))
+                    self.assertTrue(
+                        report.category_probes[PluginCategory.SUBTITLES]["capabilities"][
+                            "supportsFileHashSearch"
+                        ]
+                    )
+                    self.assertTrue(
+                        report.category_probes[PluginCategory.PLAYBACK_ENRICHMENT]["capabilities"][
+                            "supportsTrickplay"
+                        ]
+                    )
+
     def test_register_service_and_json_string_deserialization(self) -> None:
         plugin = _DemoPlugin()
         with PluginServer(plugin, host="127.0.0.1", port=0) as server:
@@ -792,12 +889,24 @@ class TestSuyoriClientAndOpsClient(unittest.TestCase):
                 "verificationUri": "https://idp.example.invalid/device",
             },
             ("suyori.api.v1.AuthService", "PollDeviceLogin"): {"pending": True},
+            ("suyori.api.v1.AuthService", "RefreshSession"): {
+                "tokens": {"accessToken": "tok-2", "refreshToken": "ref-2"},
+                "user": {"userId": "u-1", "username": "alice"},
+            },
+            ("suyori.api.v1.AuthService", "Logout"): {},
+            ("suyori.api.v1.AuthService", "GetCurrentUser"): {
+                "user": {"userId": "u-1", "username": "alice", "displayName": "Alice"}
+            },
             ("suyori.api.v1.ProfileService", "ListProfiles"): {
                 "profiles": [{"profileId": "p-1", "userId": "u-1", "name": "Main"}]
             },
             ("suyori.api.v1.ProfileService", "CreateProfile"): {
                 "profile": {"profileId": "p-2", "userId": "u-1", "name": "Guest"}
             },
+            ("suyori.api.v1.ProfileService", "UpdateProfile"): {
+                "profile": {"profileId": "p-2", "userId": "u-1", "name": "Kids", "isDefault": True}
+            },
+            ("suyori.api.v1.ProfileService", "DeleteProfile"): {},
             ("suyori.api.v1.ProfileService", "UpdatePlaybackPreferences"): {
                 "profile": {"profileId": "p-1", "userId": "u-1", "name": "Main"}
             },
@@ -828,11 +937,26 @@ class TestSuyoriClientAndOpsClient(unittest.TestCase):
                     "progressCount": 12,
                 }
             },
+            ("suyori.api.v1.LibraryService", "DeleteLibraryEntry"): {"deleted": True},
             ("suyori.api.v1.LibraryService", "MarkEpisodeWatched"): {
                 "entry": {"profileId": "p-1", "progressCount": 6}
             },
+            ("suyori.api.v1.LibraryService", "ListSyncConflicts"): {
+                "conflicts": [{"conflictId": "conf-1", "profileId": "p-1", "fieldName": "status"}],
+                "page": {"nextPageToken": ""},
+            },
             ("suyori.api.v1.LibraryService", "ResolveSyncConflict"): {
                 "entry": {"profileId": "p-1", "status": "WATCH_STATUS_WATCHING"}
+            },
+            ("suyori.api.v1.LibraryService", "TriggerLibrarySync"): {
+                "importedEntries": 1,
+                "updatedEntries": 2,
+                "pushedEntries": 1,
+                "syncedAt": "2026-12-22T00:00:00Z",
+            },
+            ("suyori.api.v1.MediaService", "GetAiringSchedule"): {
+                "entries": [],
+                "page": {"nextPageToken": ""},
             },
             ("suyori.api.v1.MediaService", "GetMedia"): {
                 "media": {"ref": {"canonicalId": "m-1", "domain": "MEDIA_DOMAIN_ANIME"}},
@@ -851,6 +975,12 @@ class TestSuyoriClientAndOpsClient(unittest.TestCase):
                 "title": "Continue Watching",
                 "items": [],
             },
+            ("suyori.api.v1.PlaybackService", "ListPlaybackOptions"): {
+                "options": [{"optionId": "opt-1", "releaseTitle": "Sample 1080p"}]
+            },
+            ("suyori.api.v1.PlaybackService", "ReportPlaybackFailure"): {
+                "playback": {"selectedOptionId": "opt-2"}
+            },
             ("suyori.api.v1.PlaybackService", "ResolvePlayback"): {
                 "primaryStream": {
                     "sessionId": "s-1",
@@ -866,6 +996,15 @@ class TestSuyoriClientAndOpsClient(unittest.TestCase):
             },
             ("suyori.api.v1.PlaybackService", "ReportPlaybackProgress"): {
                 "autoMarkedWatched": True
+            },
+            ("suyori.api.v1.PlaybackService", "FetchSubtitle"): {
+                "format": "ass",
+                "contentType": "text/x-ssa",
+                "payload": base64.b64encode(b"[Script Info]").decode("ascii"),
+            },
+            ("suyori.api.v1.PlaybackService", "StopPlaybackSession"): {"released": True},
+            ("suyori.api.v1.WatchTogetherService", "GetServerTime"): {
+                "serverTime": "2026-12-22T00:00:00Z"
             },
             ("suyori.api.v1.WatchTogetherService", "CreateWatchTogetherRoom"): {
                 "room": {"roomId": "room-1", "hostProfileId": "p-1", "revision": "1"}
@@ -900,10 +1039,26 @@ class TestSuyoriClientAndOpsClient(unittest.TestCase):
             self.assertEqual(dev["userCode"], "ABCD-1234")
             poll = client.auth.poll_device_login("identity-oidc", "dev-1")
             self.assertTrue(poll["pending"])
+            refreshed = client.auth.refresh_session(SecretStr("ref-1"))
+            self.assertEqual(refreshed["tokens"]["accessToken"], "tok-2")
+            self.assertEqual(client.auth.get_current_user()["user"]["username"], "alice")
+            self.assertEqual(client.auth.logout(), {})
 
             # 2. ProfileService
             self.assertEqual(len(client.profile.list_profiles()["profiles"]), 1)
             self.assertEqual(client.profile.create_profile("Guest")["profile"]["name"], "Guest")
+            updated_prof = client.profile.update_profile(
+                "p-2",
+                name="Kids",
+                make_default=True,
+                playback_preferences=PlaybackPreferences(
+                    auto_skip_intro=True,
+                    stream_selection_mode=StreamSelectionMode.ALWAYS_CHOOSE,
+                ),
+                default_domain=MediaDomain.ANIME,
+            )
+            self.assertEqual(updated_prof["profile"]["name"], "Kids")
+            self.assertEqual(client.profile.delete_profile("p-2"), {})
             client.profile.update_playback_preferences("p-1", {"autoSkipIntro": True})
             client.profile.start_profile_tracker_oauth("p-1", "library-anilist", "http://127.0.0.1/cb")
             client.profile.complete_profile_tracker_oauth(
@@ -928,15 +1083,34 @@ class TestSuyoriClientAndOpsClient(unittest.TestCase):
                 status=WatchStatus.COMPLETED,
                 score_normalized=95,
                 idempotency_key="idem-1",
+                update_mask=["status", "score_normalized"],
             )
+            self.assertTrue(client.library.delete_library_entry("p-1", "m-1")["deleted"])
             client.library.mark_episode_watched(
                 "p-1", "m-1", "ep-6", True, position_seconds=1320.0, duration_seconds=1420.0
             )
+            conflicts = client.library.list_sync_conflicts("p-1", page=PageRequest(page_size=10))
+            self.assertEqual(conflicts["conflicts"][0]["conflictId"], "conf-1")
             client.library.resolve_sync_conflict(
-                "conf-1", ConflictPolicy.NON_REGRESSIVE_MERGE
+                "conf-1", ConflictPolicy.NON_REGRESSIVE_MERGE, profile_id="p-1"
             )
+            with self.assertRaises(ValueError):
+                client.library.resolve_sync_conflict(
+                    "conf-1", ConflictPolicy.NON_REGRESSIVE_MERGE, profile_id="  "
+                )
+            sync_resp = client.library.trigger_library_sync(
+                "p-1", plugin_id="library-anilist", pull_remote=True, push_local=False
+            )
+            self.assertEqual(sync_resp["updatedEntries"], 2)
 
             # 4. MediaService
+            client.media.get_airing_schedule(
+                "2026-12-20T00:00:00Z",
+                datetime(2026, 12, 27, 0, 0, 0, tzinfo=UTC),
+                domain=MediaDomain.ANIME,
+                profile_id="p-1",
+                page=PageRequest(page_size=20),
+            )
             client.media.get_media("p-1", "m-1")
             client.media.search_media(
                 "p-1", "frieren", domain=MediaDomain.ANIME, page=PageRequest(page_size=10)
@@ -962,17 +1136,35 @@ class TestSuyoriClientAndOpsClient(unittest.TestCase):
                 supports_chapters=True,
                 supports_direct_redirect=True,
             )
+            opts = client.playback.list_playback_options(
+                "p-1", "m-1", caps, canonical_episode_id="ep-1", bypass_discovery_cache=True
+            )
+            self.assertEqual(opts["options"][0]["optionId"], "opt-1")
             playback = client.playback.resolve_playback(
                 "p-1", "m-1", caps, canonical_episode_id="ep-1"
             )
             trace = from_proto_json(FallbackTrace, playback["trace"])
             self.assertEqual(trace.selected_mode, DeliveryMode.DIRECT_STREAM)
+            fail_resp = client.playback.report_playback_failure(
+                "p-1",
+                "s-1",
+                PlaybackFailureReason.DECODE,
+                exclude_option_ids=["opt-1"],
+            )
+            self.assertEqual(fail_resp["playback"]["selectedOptionId"], "opt-2")
             prog = client.playback.report_playback_progress(
                 "p-1", "m-1", 1300.0, 1400.0, False, "s-1", canonical_episode_id="ep-1"
             )
             self.assertTrue(prog["autoMarkedWatched"])
+            sub = client.playback.fetch_subtitle("p-1", "sub-src", "trk-1")
+            self.assertEqual(sub["format"], "ass")
+            self.assertTrue(client.playback.stop_playback_session("p-1", "s-1")["released"])
 
             # 7. WatchTogetherService
+            self.assertEqual(
+                client.watch_together.get_server_time()["serverTime"],
+                "2026-12-22T00:00:00Z",
+            )
             room = client.watch_together.create_watch_together_room("p-1", "m-1")
             self.assertEqual(room["room"]["roomId"], "room-1")
             client.watch_together.join_watch_together_room("p-2", "room-1")
@@ -981,8 +1173,33 @@ class TestSuyoriClientAndOpsClient(unittest.TestCase):
             )
             client.watch_together.leave_watch_together_room("p-2", "room-1")
 
-            # Verify ConnectRPC headers & Auth header were transmitted on all 26 RPCs
-            self.assertEqual(len(srv.requests), 26)
+            # Verify every unary RPC across all 7 Public API services was exercised
+            expected_unary = {
+                (f"suyori.api.v1.{svc}", rpc.method)
+                for svc in PUBLIC_API_SERVICES
+                for rpc in SERVICE_DESCRIPTORS[f"suyori.api.v1.{svc}"]
+                if not rpc.client_streaming and not rpc.server_streaming
+            }
+            observed_calls = {(req["service"], req["method"]) for req in srv.requests}
+            self.assertEqual(observed_calls, expected_unary)
+            self.assertEqual(len(srv.requests), len(expected_unary))
+
+            # Verify UpdateLibraryEntry normalized snake_case update_mask to ProtoJSON camelCase
+            update_reqs = [r for r in srv.requests if r["method"] == "UpdateLibraryEntry"]
+            self.assertEqual(update_reqs[0]["payload"]["updateMask"], "status,scoreNormalized")
+
+            # Verify ResolveSyncConflict transmitted required profileId
+            resolve_reqs = [r for r in srv.requests if r["method"] == "ResolveSyncConflict"]
+            self.assertEqual(len(resolve_reqs), 1)
+            self.assertEqual(
+                resolve_reqs[0]["payload"],
+                {
+                    "conflictId": "conf-1",
+                    "resolution": "CONFLICT_POLICY_NON_REGRESSIVE_MERGE",
+                    "profileId": "p-1",
+                },
+            )
+
             for req in srv.requests:
                 self.assertEqual(req["headers"]["connect-protocol-version"], "1")
                 self.assertEqual(req["headers"]["content-type"], "application/json")

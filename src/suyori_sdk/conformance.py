@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import ssl
 from collections.abc import Mapping
-from dataclasses import dataclass
-from typing import Any
+from dataclasses import dataclass, field
+from typing import Any, Final
 
 from ._transport import ConnectError, connect_unary_json, connect_unary_proto
 from .contracts import (
@@ -13,6 +13,7 @@ from .contracts import (
     ConfigValidation,
     HealthReport,
     HealthState,
+    PluginCategory,
     PluginManifest,
     RateLimitBucket,
     from_proto_json,
@@ -20,9 +21,76 @@ from .contracts import (
 )
 from .plugin import PLUGIN_SERVICE_FQN, ManifestValidationError, validate_manifest
 
+CATEGORY_CONFORMANCE_PROBES: Final[dict[PluginCategory, tuple[str, str]]] = {
+    PluginCategory.IDENTITY: (
+        "suyori.plugin.v1.IdentityPluginService",
+        "GetIdentityCapabilities",
+    ),
+    PluginCategory.LIBRARY: (
+        "suyori.plugin.v1.LibraryPluginService",
+        "GetLibraryCapabilities",
+    ),
+    PluginCategory.METADATA: (
+        "suyori.plugin.v1.MetadataPluginService",
+        "GetMetadataCapabilities",
+    ),
+    PluginCategory.MAPPING: (
+        "suyori.plugin.v1.MappingPluginService",
+        "GetMappingCapabilities",
+    ),
+    PluginCategory.CATALOG: (
+        "suyori.plugin.v1.CatalogPluginService",
+        "ListCatalogDefinitions",
+    ),
+    PluginCategory.RECOMMENDATION: (
+        "suyori.plugin.v1.RecommendationPluginService",
+        "GetRecommendationCapabilities",
+    ),
+    PluginCategory.INDEXER: (
+        "suyori.plugin.v1.IndexerPluginService",
+        "GetIndexerCapabilities",
+    ),
+    PluginCategory.RELEASE_INTELLIGENCE: (
+        "suyori.plugin.v1.ReleaseIntelligencePluginService",
+        "GetReleaseIntelligenceCapabilities",
+    ),
+    PluginCategory.SOURCE: (
+        "suyori.plugin.v1.SourcePluginService",
+        "GetSourceCapabilities",
+    ),
+    PluginCategory.STORAGE: (
+        "suyori.plugin.v1.StoragePluginService",
+        "GetStorageCapabilities",
+    ),
+    PluginCategory.SUBTITLES: (
+        "suyori.plugin.v1.SubtitlesPluginService",
+        "GetSubtitleCapabilities",
+    ),
+    PluginCategory.PLAYBACK_ENRICHMENT: (
+        "suyori.plugin.v1.PlaybackEnrichmentPluginService",
+        "GetEnrichmentCapabilities",
+    ),
+    PluginCategory.PLAYBACK_TRANSFORM: (
+        "suyori.plugin.v1.PlaybackTransformPluginService",
+        "GetTransformCapabilities",
+    ),
+    PluginCategory.NOTIFICATIONS: (
+        "suyori.plugin.v1.NotificationsPluginService",
+        "GetNotificationCapabilities",
+    ),
+    PluginCategory.PRESENCE: (
+        "suyori.plugin.v1.PresencePluginService",
+        "GetPresenceCapabilities",
+    ),
+    PluginCategory.IMPORT_EXPORT: (
+        "suyori.plugin.v1.ImportExportPluginService",
+        "GetImportExportCapabilities",
+    ),
+}
+
 
 class ConformanceError(AssertionError):
-    """Raised when a plugin endpoint violates Suyori v1 ``PluginService`` invariants."""
+    """Raised when a plugin endpoint violates Suyori v1 plugin contract invariants."""
 
 
 @dataclass(slots=True)
@@ -33,10 +101,12 @@ class ConformanceReport:
     health: HealthReport
     config_validation: ConfigValidation
     rate_limits: list[RateLimitBucket]
+    category_probes: dict[PluginCategory, dict[str, Any]] = field(default_factory=dict)
 
 
-def _invoke_plugin_rpc(
+def _invoke_rpc(
     base_url: str,
+    service: str,
     method: str,
     payload: Mapping[str, Any],
     *,
@@ -48,7 +118,7 @@ def _invoke_plugin_rpc(
     try:
         return invoker(
             base_url,
-            PLUGIN_SERVICE_FQN,
+            service,
             method,
             payload,
             timeout=timeout,
@@ -56,7 +126,30 @@ def _invoke_plugin_rpc(
         )
     except (ConnectError, ValueError) as err:
         mode = "proto" if use_proto else "json"
-        raise ConformanceError(f"{method} ({mode}) failed: {err}") from err
+        raise ConformanceError(f"{service}/{method} ({mode}) failed: {err}") from err
+
+
+def _validate_category_probe_response(
+    category: PluginCategory,
+    service: str,
+    method: str,
+    resp: Mapping[str, Any],
+) -> None:
+    if category is PluginCategory.CATALOG:
+        catalogs = resp.get("catalogs", [])
+        if not isinstance(catalogs, list):
+            raise ConformanceError(f"{service}/{method} 'catalogs' must be a list")
+        for idx, item in enumerate(catalogs):
+            if not isinstance(item, Mapping):
+                raise ConformanceError(
+                    f"{service}/{method} catalogs[{idx}] must be a JSON object"
+                )
+        return
+    capabilities = resp.get("capabilities")
+    if not isinstance(capabilities, Mapping):
+        raise ConformanceError(
+            f"{service}/{method} returned missing or invalid 'capabilities' object"
+        )
 
 
 def assert_plugin_conformance(
@@ -67,14 +160,21 @@ def assert_plugin_conformance(
     ssl_context: ssl.SSLContext | None = None,
     use_proto: bool = False,
 ) -> ConformanceReport:
-    """Run live ConnectRPC conformance checks against a plugin's ``PluginService`` endpoint.
+    """Run live ConnectRPC conformance checks against a plugin endpoint.
 
-    Executes ``GetManifest``, ``HealthCheck``, ``ValidateConfig``, and
-    ``GetRateLimitStatus`` over ConnectRPC JSON (or binary ``application/proto``
-    when ``use_proto=True``) and validates every Suyori v1 contract invariant.
+    Executes ``PluginService`` lifecycle RPCs (``GetManifest``, ``HealthCheck``,
+    ``ValidateConfig``, ``GetRateLimitStatus``) plus the capability/introspection
+    RPC for every category declared in ``manifest.categories`` over ConnectRPC
+    JSON (or binary ``application/proto`` when ``use_proto=True``).
     """
-    manifest_resp = _invoke_plugin_rpc(
-        base_url, "GetManifest", {}, timeout=timeout, ssl_context=ssl_context, use_proto=use_proto
+    manifest_resp = _invoke_rpc(
+        base_url,
+        PLUGIN_SERVICE_FQN,
+        "GetManifest",
+        {},
+        timeout=timeout,
+        ssl_context=ssl_context,
+        use_proto=use_proto,
     )
     raw_manifest = manifest_resp.get("manifest")
     if not isinstance(raw_manifest, Mapping) or not raw_manifest:
@@ -89,8 +189,14 @@ def assert_plugin_conformance(
             f"manifest contractVersion {manifest.contract_version!r} != expected {CONTRACT_VERSION!r}"
         )
 
-    health_resp = _invoke_plugin_rpc(
-        base_url, "HealthCheck", {}, timeout=timeout, ssl_context=ssl_context, use_proto=use_proto
+    health_resp = _invoke_rpc(
+        base_url,
+        PLUGIN_SERVICE_FQN,
+        "HealthCheck",
+        {},
+        timeout=timeout,
+        ssl_context=ssl_context,
+        use_proto=use_proto,
     )
     try:
         health = from_proto_json(HealthReport, health_resp)
@@ -109,8 +215,9 @@ def assert_plugin_conformance(
     validate_payload: dict[str, Any] = {}
     if config is not None:
         validate_payload["config"] = dict(config)
-    validate_resp = _invoke_plugin_rpc(
+    validate_resp = _invoke_rpc(
         base_url,
+        PLUGIN_SERVICE_FQN,
         "ValidateConfig",
         validate_payload,
         timeout=timeout,
@@ -138,8 +245,9 @@ def assert_plugin_conformance(
         warnings=list(raw_warnings),
     )
 
-    limits_resp = _invoke_plugin_rpc(
+    limits_resp = _invoke_rpc(
         base_url,
+        PLUGIN_SERVICE_FQN,
         "GetRateLimitStatus",
         {},
         timeout=timeout,
@@ -182,9 +290,38 @@ def assert_plugin_conformance(
                 ) from err
         buckets.append(bucket)
 
+    category_probes: dict[PluginCategory, dict[str, Any]] = {}
+    for category in manifest.categories:
+        probe = CATEGORY_CONFORMANCE_PROBES.get(category)
+        if probe is None:
+            raise ConformanceError(
+                f"unsupported plugin category in manifest: {category.value}"
+            )
+        service_fqn, method = probe
+        probe_resp = _invoke_rpc(
+            base_url,
+            service_fqn,
+            method,
+            {},
+            timeout=timeout,
+            ssl_context=ssl_context,
+            use_proto=use_proto,
+        )
+        _validate_category_probe_response(category, service_fqn, method, probe_resp)
+        category_probes[category] = probe_resp
+
     return ConformanceReport(
         manifest=manifest,
         health=health,
         config_validation=config_validation,
         rate_limits=buckets,
+        category_probes=category_probes,
     )
+
+
+__all__ = [
+    "CATEGORY_CONFORMANCE_PROBES",
+    "ConformanceError",
+    "ConformanceReport",
+    "assert_plugin_conformance",
+]

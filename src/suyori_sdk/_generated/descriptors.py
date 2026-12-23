@@ -1,6 +1,6 @@
 """Generated Proto3 wire descriptors for suyori-project/contracts.
 
-Source commit: 1da58f62462708196bfebe18868fb7ef7be78227
+Source commit: a461333dfb12b923119cf985357db893158fee13
 Do not edit by hand; regenerate via ``python3 scripts/generate.py``.
 """
 
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Final, NamedTuple
 
-GENERATED_CONTRACTS_COMMIT: Final[str] = "1da58f62462708196bfebe18868fb7ef7be78227"
+GENERATED_CONTRACTS_COMMIT: Final[str] = "a461333dfb12b923119cf985357db893158fee13"
 
 
 class FieldDescriptor(NamedTuple):
@@ -382,6 +382,7 @@ MESSAGE_DESCRIPTORS: Final[dict[str, tuple[FieldDescriptor, ...]]] = {
         FieldDescriptor(2, 'episodes', 'episodes', 'message', 'suyori.plugin.v1.EpisodeMetadata', repeated=True),
         FieldDescriptor(3, 'relations', 'relations', 'message', 'suyori.api.v1.CanonicalMediaRelation', repeated=True),
         FieldDescriptor(4, 'file_inventory', 'fileInventory', 'message', 'suyori.api.v1.MediaFileInventory', optional=True),
+        FieldDescriptor(5, 'episode_progress', 'episodeProgress', 'message', 'suyori.api.v1.PlaybackResumeState', repeated=True),
     ),
     "suyori.api.v1.GetServerTimeRequest": (
     ),
@@ -431,6 +432,7 @@ MESSAGE_DESCRIPTORS: Final[dict[str, tuple[FieldDescriptor, ...]]] = {
         FieldDescriptor(11, 'notes', 'notes', 'scalar', 'string'),
         FieldDescriptor(12, 'is_private', 'isPrivate', 'scalar', 'bool'),
         FieldDescriptor(13, 'custom_lists', 'customLists', 'scalar', 'string', repeated=True),
+        FieldDescriptor(14, 'resume', 'resume', 'message', 'suyori.api.v1.PlaybackResumeState', optional=True),
     ),
     "suyori.api.v1.ListAuthProvidersRequest": (
     ),
@@ -509,6 +511,12 @@ MESSAGE_DESCRIPTORS: Final[dict[str, tuple[FieldDescriptor, ...]]] = {
         FieldDescriptor(5, 'prefer_original_audio', 'preferOriginalAudio', 'scalar', 'bool'),
         FieldDescriptor(6, 'presence_plugin_id', 'presencePluginId', 'scalar', 'string', optional=True),
         FieldDescriptor(7, 'stream_selection_mode', 'streamSelectionMode', 'enum', 'suyori.api.v1.StreamSelectionMode', optional=True),
+    ),
+    "suyori.api.v1.PlaybackResumeState": (
+        FieldDescriptor(1, 'canonical_episode_id', 'canonicalEpisodeId', 'scalar', 'string', optional=True),
+        FieldDescriptor(2, 'position_seconds', 'positionSeconds', 'scalar', 'double'),
+        FieldDescriptor(3, 'duration_seconds', 'durationSeconds', 'scalar', 'double'),
+        FieldDescriptor(4, 'updated_at', 'updatedAt', 'message', 'google.protobuf.Timestamp'),
     ),
     "suyori.api.v1.PollDeviceLoginRequest": (
         FieldDescriptor(1, 'plugin_id', 'pluginId', 'scalar', 'string'),
@@ -819,7 +827,7 @@ MESSAGE_DESCRIPTORS: Final[dict[str, tuple[FieldDescriptor, ...]]] = {
         FieldDescriptor(2, 'canonical_media_id', 'canonicalMediaId', 'scalar', 'string'),
         FieldDescriptor(3, 'kind', 'kind', 'enum', 'suyori.common.v1.EpisodeKind'),
         FieldDescriptor(4, 'season_number', 'seasonNumber', 'scalar', 'uint32', optional=True),
-        FieldDescriptor(5, 'episode_number', 'episodeNumber', 'scalar', 'uint32'),
+        FieldDescriptor(5, 'episode_number', 'episodeNumber', 'scalar', 'uint32', optional=True),
         FieldDescriptor(6, 'absolute_number', 'absoluteNumber', 'scalar', 'uint32', optional=True),
         FieldDescriptor(7, 'external_ids', 'externalIds', 'message', 'suyori.common.v1.ExternalId', repeated=True),
     ),
@@ -1018,6 +1026,13 @@ MESSAGE_DESCRIPTORS: Final[dict[str, tuple[FieldDescriptor, ...]]] = {
     "suyori.plugin.v1.DeleteRemoteEntriesResponse": (
         FieldDescriptor(1, 'deleted_external_ids', 'deletedExternalIds', 'scalar', 'string', repeated=True),
     ),
+    "suyori.plugin.v1.EnrichmentCapabilities": (
+        FieldDescriptor(1, 'supported_domains', 'supportedDomains', 'enum', 'suyori.common.v1.MediaDomain', repeated=True),
+        FieldDescriptor(2, 'supported_segment_kinds', 'supportedSegmentKinds', 'enum', 'suyori.plugin.v1.MediaSegmentKind', repeated=True),
+        FieldDescriptor(3, 'supports_segments', 'supportsSegments', 'scalar', 'bool'),
+        FieldDescriptor(4, 'supports_chapters', 'supportsChapters', 'scalar', 'bool'),
+        FieldDescriptor(5, 'supports_trickplay', 'supportsTrickplay', 'scalar', 'bool'),
+    ),
     "suyori.plugin.v1.EpisodeMetadata": (
         FieldDescriptor(1, 'episode_ref', 'episodeRef', 'message', 'suyori.common.v1.EpisodeRef'),
         FieldDescriptor(2, 'titles', 'titles', 'message', 'suyori.common.v1.LocalizedText', repeated=True),
@@ -1111,6 +1126,11 @@ MESSAGE_DESCRIPTORS: Final[dict[str, tuple[FieldDescriptor, ...]]] = {
     "suyori.plugin.v1.GetDatasetRevisionResponse": (
         FieldDescriptor(1, 'revision', 'revision', 'scalar', 'string'),
         FieldDescriptor(2, 'total_mappings', 'totalMappings', 'scalar', 'uint64'),
+    ),
+    "suyori.plugin.v1.GetEnrichmentCapabilitiesRequest": (
+    ),
+    "suyori.plugin.v1.GetEnrichmentCapabilitiesResponse": (
+        FieldDescriptor(1, 'capabilities', 'capabilities', 'message', 'suyori.plugin.v1.EnrichmentCapabilities'),
     ),
     "suyori.plugin.v1.GetEpisodesMetadataRequest": (
         FieldDescriptor(1, 'external_id', 'externalId', 'message', 'suyori.common.v1.ExternalId'),
@@ -1222,6 +1242,11 @@ MESSAGE_DESCRIPTORS: Final[dict[str, tuple[FieldDescriptor, ...]]] = {
         FieldDescriptor(1, 'url', 'url', 'scalar', 'string'),
         FieldDescriptor(2, 'headers', 'headers', 'map', 'map', map_key_type='string', map_val_kind='scalar', map_val_type='string'),
         FieldDescriptor(3, 'expires_at', 'expiresAt', 'message', 'google.protobuf.Timestamp'),
+    ),
+    "suyori.plugin.v1.GetSubtitleCapabilitiesRequest": (
+    ),
+    "suyori.plugin.v1.GetSubtitleCapabilitiesResponse": (
+        FieldDescriptor(1, 'capabilities', 'capabilities', 'message', 'suyori.plugin.v1.SubtitleCapabilities'),
     ),
     "suyori.plugin.v1.GetTransformCapabilitiesRequest": (
     ),
@@ -1598,6 +1623,8 @@ MESSAGE_DESCRIPTORS: Final[dict[str, tuple[FieldDescriptor, ...]]] = {
         FieldDescriptor(14, 'clear_score', 'clearScore', 'scalar', 'bool'),
         FieldDescriptor(15, 'clear_notes', 'clearNotes', 'scalar', 'bool'),
         FieldDescriptor(16, 'clear_custom_lists', 'clearCustomLists', 'scalar', 'bool'),
+        FieldDescriptor(17, 'clear_started_at', 'clearStartedAt', 'scalar', 'bool'),
+        FieldDescriptor(18, 'clear_completed_at', 'clearCompletedAt', 'scalar', 'bool'),
     ),
     "suyori.plugin.v1.RenderExportPayloadRequest": (
         FieldDescriptor(1, 'format', 'format', 'scalar', 'string'),
@@ -1759,6 +1786,14 @@ MESSAGE_DESCRIPTORS: Final[dict[str, tuple[FieldDescriptor, ...]]] = {
         FieldDescriptor(3, 'size_bytes', 'sizeBytes', 'scalar', 'uint64'),
         FieldDescriptor(4, 'modified_at', 'modifiedAt', 'message', 'google.protobuf.Timestamp'),
         FieldDescriptor(5, 'hashes', 'hashes', 'map', 'map', map_key_type='string', map_val_kind='scalar', map_val_type='string'),
+    ),
+    "suyori.plugin.v1.SubtitleCapabilities": (
+        FieldDescriptor(1, 'supported_domains', 'supportedDomains', 'enum', 'suyori.common.v1.MediaDomain', repeated=True),
+        FieldDescriptor(2, 'supported_formats', 'supportedFormats', 'scalar', 'string', repeated=True),
+        FieldDescriptor(3, 'supports_file_hash_search', 'supportsFileHashSearch', 'scalar', 'bool'),
+        FieldDescriptor(4, 'supports_release_title_search', 'supportsReleaseTitleSearch', 'scalar', 'bool'),
+        FieldDescriptor(5, 'supports_hearing_impaired_filter', 'supportsHearingImpairedFilter', 'scalar', 'bool'),
+        FieldDescriptor(6, 'supports_forced_filter', 'supportsForcedFilter', 'scalar', 'bool'),
     ),
     "suyori.plugin.v1.SubtitleTrack": (
         FieldDescriptor(1, 'track_id', 'trackId', 'scalar', 'string'),
@@ -1969,6 +2004,7 @@ SERVICE_DESCRIPTORS: Final[dict[str, tuple[RpcDescriptor, ...]]] = {
         RpcDescriptor('suyori.plugin.v1.NotificationsPluginService', 'SendNotification', 'suyori.plugin.v1.SendNotificationRequest', 'suyori.plugin.v1.SendNotificationResponse'),
     ),
     "suyori.plugin.v1.PlaybackEnrichmentPluginService": (
+        RpcDescriptor('suyori.plugin.v1.PlaybackEnrichmentPluginService', 'GetEnrichmentCapabilities', 'suyori.plugin.v1.GetEnrichmentCapabilitiesRequest', 'suyori.plugin.v1.GetEnrichmentCapabilitiesResponse'),
         RpcDescriptor('suyori.plugin.v1.PlaybackEnrichmentPluginService', 'GetPlaybackSegments', 'suyori.plugin.v1.GetPlaybackSegmentsRequest', 'suyori.plugin.v1.GetPlaybackSegmentsResponse'),
         RpcDescriptor('suyori.plugin.v1.PlaybackEnrichmentPluginService', 'GetChapters', 'suyori.plugin.v1.GetChaptersRequest', 'suyori.plugin.v1.GetChaptersResponse'),
         RpcDescriptor('suyori.plugin.v1.PlaybackEnrichmentPluginService', 'GetTrickplay', 'suyori.plugin.v1.GetTrickplayRequest', 'suyori.plugin.v1.GetTrickplayResponse'),
@@ -2016,6 +2052,7 @@ SERVICE_DESCRIPTORS: Final[dict[str, tuple[RpcDescriptor, ...]]] = {
         RpcDescriptor('suyori.plugin.v1.StoragePluginService', 'GetStorageDirectUrl', 'suyori.plugin.v1.GetStorageDirectUrlRequest', 'suyori.plugin.v1.GetStorageDirectUrlResponse'),
     ),
     "suyori.plugin.v1.SubtitlesPluginService": (
+        RpcDescriptor('suyori.plugin.v1.SubtitlesPluginService', 'GetSubtitleCapabilities', 'suyori.plugin.v1.GetSubtitleCapabilitiesRequest', 'suyori.plugin.v1.GetSubtitleCapabilitiesResponse'),
         RpcDescriptor('suyori.plugin.v1.SubtitlesPluginService', 'SearchSubtitles', 'suyori.plugin.v1.SearchSubtitlesRequest', 'suyori.plugin.v1.SearchSubtitlesResponse'),
         RpcDescriptor('suyori.plugin.v1.SubtitlesPluginService', 'FetchSubtitle', 'suyori.plugin.v1.FetchSubtitleRequest', 'suyori.plugin.v1.FetchSubtitleResponse'),
     ),

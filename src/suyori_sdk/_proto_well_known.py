@@ -180,16 +180,60 @@ def decode_timestamp(buf: bytes | memoryview, pos: int, end: int) -> str:
     return f"{base}Z" if nanos == 0 else f"{base}.{nanos:09d}".rstrip("0") + "Z"
 
 
+def _fieldmask_segment_to_snake(segment: str) -> str:
+    out: list[str] = []
+    for ch in segment:
+        if "A" <= ch <= "Z":
+            out.append("_")
+            out.append(ch.lower())
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def _fieldmask_segment_to_camel(segment: str) -> str:
+    out: list[str] = []
+    upper_next = False
+    for ch in segment:
+        if ch == "_":
+            upper_next = True
+        elif upper_next:
+            out.append(ch.upper())
+            upper_next = False
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def _fieldmask_path_to_snake(path: str) -> str:
+    return ".".join(_fieldmask_segment_to_snake(seg) for seg in path.split("."))
+
+
+def _fieldmask_path_to_camel(path: str) -> str:
+    return ".".join(_fieldmask_segment_to_camel(seg) for seg in path.split("."))
+
+
+def format_fieldmask_json(value: str | list[str] | tuple[str, ...] | Any) -> str:
+    """Format a FieldMask string or sequence of paths as canonical ProtoJSON ``lowerCamelCase``."""
+    if isinstance(value, str):
+        raw_paths = [p.strip() for p in value.split(",") if p.strip()]
+    elif isinstance(value, (list, tuple)):
+        raw_paths = [str(p).strip() for p in value if str(p).strip()]
+    else:
+        raise ValueError(f"expected FieldMask str or sequence, got {type(value).__name__}")
+    return ",".join(_fieldmask_path_to_camel(path) for path in raw_paths)
+
+
 def encode_fieldmask(value: Any) -> bytes:
     if isinstance(value, str):
         paths = [p.strip() for p in value.split(",") if p.strip()]
     elif isinstance(value, (list, tuple)):
-        paths = [str(p) for p in value if str(p)]
+        paths = [str(p).strip() for p in value if str(p).strip()]
     else:
         raise ValueError(f"expected FieldMask str or list, got {type(value).__name__}")
     out = bytearray()
     for path in paths:
-        out += encode_len_delimited(1, path.encode("utf-8"))
+        out += encode_len_delimited(1, _fieldmask_path_to_snake(path).encode("utf-8"))
     return bytes(out)
 
 
@@ -202,7 +246,11 @@ def decode_fieldmask(buf: bytes | memoryview, pos: int, end: int) -> str:
             length, pos = decode_varint(buf, pos, end)
             if pos + length > end:
                 raise ProtoDecodeError("truncated FieldMask path")
-            paths.append(bytes(buf[pos : pos + length]).decode("utf-8"))
+            try:
+                raw_path = bytes(buf[pos : pos + length]).decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise ProtoDecodeError(f"invalid UTF-8 in FieldMask path: {exc}") from exc
+            paths.append(_fieldmask_path_to_camel(raw_path))
             pos += length
         else:
             pos = skip_field(buf, pos, end, wtype)

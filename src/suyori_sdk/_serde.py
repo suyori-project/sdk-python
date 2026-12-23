@@ -113,7 +113,10 @@ def _coerce_enum(enum_cls: type[Enum], raw: Any, field_name: str) -> Enum:
     if isinstance(raw, int):
         enum_fqn = ENUM_TYPE_TO_FQN.get(enum_cls)
         if enum_fqn is not None:
-            proto_name = ENUM_NUMBER_TO_NAME[enum_fqn].get(raw)
+            num_to_name = ENUM_NUMBER_TO_NAME[enum_fqn]
+            proto_name = num_to_name.get(raw)
+            if proto_name is None:
+                proto_name = num_to_name.get(0)
             if proto_name is None:
                 raise ValueError(
                     f"unknown {enum_cls.__name__} wire number for {field_name}: {raw!r}"
